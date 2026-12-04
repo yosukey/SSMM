@@ -832,10 +832,12 @@ class VideoProcessor(QObject):
             # scaling ratios.
             filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
                            f"scale={cls._RGB_TO_BT709},format={yuv}")
-        # Each branch above ends in an explicit YUV format: without it, format
-        # negotiation would let the scale convert straight to RGB for an RGB-only
-        # effect (Sepia) using BT.601. scale does not update the frame's colorspace
-        # tag; the automatic YUV-to-RGB conversion for such effects reads it.
+        # Each branch above ends in an explicit format, and the frames are tagged as
+        # what they now are (scale does not update the colorspace tag). Every colour
+        # conversion in this chain is explicit: FFmpeg inserts its own conversions
+        # between filters with different formats, and those may use BT.601. The
+        # render matrix test (tests/test_render_matrix.py) checks that the ones it
+        # inserts never change colours.
         filters.append("setparams=colorspace=bt709:range=tv,setsar=1")
 
         if "HFlip" in effects: filters.append("hflip")
@@ -852,9 +854,10 @@ class VideoProcessor(QObject):
         # The effects below keep the alpha of transparent sources.
         if "Grayscale" in effects: filters.append("hue=s=0")
         elif "Sepia" in effects:
-            # colorchannelmixer works in RGB; convert back explicitly, since older
-            # FFmpeg would convert with BT.601.
-            filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,"
+            # colorchannelmixer works in RGB; both conversions are explicit, since
+            # automatic ones may use BT.601.
+            filters.append(f"scale=in_color_matrix=bt709:in_range=tv,format={rgb},"
+                           "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,"
                            f"scale={cls._RGB_TO_BT709},format={yuv}")
         elif "Negative" in effects:
             # Inverted within the limited range, so black becomes legal white and

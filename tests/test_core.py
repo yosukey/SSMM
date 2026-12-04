@@ -859,13 +859,19 @@ def test_pinp_keeps_av_sync_when_one_stream_starts_late(tmp_path, late):
 def test_pinp_colors_are_converted_to_bt709(tmp_path, size, matrix, tags):
     video = tmp_path / "v.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x28B45A:s={size}:r=30:d=0.2",
-                    "-vf", f"scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p", *tags,
+                    "-vf", f"format=rgb24,scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p", *tags,
                     "-c:v", "libx264", str(video)], check=True)
     out, _ = _render_pinp(tmp_path, video, "320x180", video_scale=100)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-frames:v", "1", "-vf",
-                          "crop=2:2:160:90,scale=in_color_matrix=bt709:in_range=tv,format=rgb24",
-                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
-    assert all(abs(a - b) <= 4 for a, b in zip(raw[:3], (0x28, 0xB4, 0x5A))), tuple(raw[:3])
+
+    def rgb(path, source_matrix):
+        return tuple(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", "-vf",
+                                     f"crop=2:2:100:100,scale=in_color_matrix={source_matrix}:in_range=tv,"
+                                     "format=rgb24", "-f", "rawvideo", "-"],
+                                    capture_output=True, check=True).stdout[:3])
+    # Compared with the source as decoded with its own matrix: rounding differs a little
+    # between FFmpeg releases, while reading the source with the wrong matrix is off by ~20.
+    expected = rgb(video, matrix)
+    assert all(abs(a - b) <= 4 for a, b in zip(rgb(out, "bt709"), expected)), (rgb(out, "bt709"), expected)
 
 
 def test_tiled_watermark_is_never_blank():
@@ -879,6 +885,17 @@ def test_tiled_watermark_is_never_blank():
             assert overlay.getchannel("A").getextrema()[1] > 0, (rotation, size)
 
 
+def _full_range(pix_fmt):
+    """Filters that make full-range BT.709 frames in pix_fmt. A yuvj format is made by
+    relabelling full-range yuv420p: converting to it directly gives wrong colours in
+    some FFmpeg releases (7.0)."""
+    if pix_fmt.startswith("yuvj"):
+        plain = pix_fmt.replace("yuvj", "yuv")
+        return (f"scale=out_color_matrix=bt709:out_range=pc,format={plain},"
+                f"setparams=range=pc,format={pix_fmt}")
+    return f"scale=out_color_matrix=bt709:out_range=pc,format={pix_fmt}"
+
+
 _GREEN_SCREENS = [(0x00, 0xB1, 0x40), (0x28, 0x8C, 0x3C), (0x5A, 0xC8, 0x64), (0x00, 0xFF, 0x00)]
 _KEEP_COLORS = [(0xF1, 0xC2, 0x7D), (0x8D, 0x55, 0x24), (0x00, 0x80, 0x80), (0xC0, 0xE0, 0x30), (128, 128, 128)]
 
@@ -887,7 +904,7 @@ _KEEP_COLORS = [(0xF1, 0xC2, 0x7D), (0x8D, 0x55, 0x24), (0x00, 0x80, 0x80), (0xC
 @pytest.mark.parametrize("size, encode", [
     ("640x360", ["-vf", "scale=out_color_matrix=bt601:out_range=tv,format=yuv420p", "-colorspace", "smpte170m"]),
     ("1280x720", ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"]),  # untagged HD
-    ("1280x720", ["-vf", "scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p", "-colorspace", "bt709",
+    ("1280x720", ["-vf", _full_range("yuvj420p"), "-colorspace", "bt709",
                   "-color_range", "pc"]),
 ])
 def test_chroma_key_removes_common_green_screens(tmp_path, size, encode):
@@ -1240,7 +1257,7 @@ def test_rotated_full_range_video_keeps_its_levels(tmp_path, pix_fmt):
     frame.paste((255, 255, 255), (0, 160, 320, 240))
     frame.save(tmp_path / "bars.png")
     encoded = _encode(tmp_path, "bars.mp4", tmp_path / "bars.png",
-                      ["-vf", f"scale=out_color_matrix=bt709:out_range=pc,format={pix_fmt}",
+                      ["-vf", _full_range(pix_fmt),
                        "-colorspace", "bt709", "-color_range", "pc", "-c:v", "libx264"])
     video = tmp_path / "rot.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(encoded),
@@ -1253,3 +1270,57 @@ def test_rotated_full_range_video_keeps_its_levels(tmp_path, pix_fmt):
     colors = sorted([left, middle, right])
     assert _near(colors[0], (0, 0, 0), 4) and _near(colors[2], (255, 255, 255), 4), (left, middle, right)
     assert _near(colors[1], (200, 100, 50), 6), (left, middle, right)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the package manager")
+@pytest.mark.parametrize("scenario, expected_ok, expected_canceled, expected_started", [
+    ("success", True, False, True),
+    ("failure", False, False, True),
+    ("cancel_before_start", False, True, False),
+    ("cancel_during_probe", False, True, False),
+    ("cancel_while_running", False, True, True),
+    ("cancel_after_success", True, False, True),
+])
+def test_install_outcomes(qapp, tmp_path, monkeypatch, scenario, expected_ok, expected_canceled, expected_started):
+    # Every point at which a cancel can arrive, with the result each must report.
+    import threading
+    import time
+    import subprocess as sp
+    import ssmm.ffmpeg_installer as installer_module
+    started = tmp_path / "started"
+    body = {"failure": "exit 3\n", "cancel_while_running": "sleep 30\n"}.get(scenario, "exit 0\n")
+    installer, results = _fake_brew_installer(tmp_path, monkeypatch, f"touch {started}\necho run\n{body}")
+    if scenario == "cancel_during_probe":
+        probing = threading.Event()
+        fake = str(tmp_path / "brew")
+
+        def slow_probe(self, name):
+            probing.set()
+            time.sleep(0.5)
+            return fake
+        monkeypatch.setattr(installer_module.FFmpegInstaller, "_get_tool_executable_path", slow_probe)
+    if scenario == "cancel_after_success":
+        class LateCancelPopen(sp.Popen):
+            def wait(self, *args, **kwargs):
+                code = super().wait(*args, **kwargs)
+                installer.cancel()
+                return code
+        monkeypatch.setattr(installer_module.subprocess, "Popen", LateCancelPopen)
+
+    if scenario == "cancel_before_start":
+        installer.cancel()
+    installer.start()
+    if scenario == "cancel_during_probe":
+        assert probing.wait(5)
+        installer.cancel()
+    if scenario == "cancel_while_running":
+        deadline = time.monotonic() + 5
+        while not started.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        installer.cancel()
+    assert installer.wait(10000)
+    qapp.processEvents()
+    assert len(results) == 1
+    assert results[0][0] is expected_ok, results
+    assert installer.was_canceled is expected_canceled
+    assert started.exists() is expected_started

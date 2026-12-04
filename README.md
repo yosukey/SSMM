@@ -264,6 +264,14 @@ pytest
 
 The tests need `ffmpeg`/`ffprobe` on `PATH` for the FFmpeg-based checks (they are skipped otherwise). On a machine without a display, set `QT_QPA_PLATFORM=offscreen`. The same checks run in GitHub Actions on every push and pull request.
 
+Changes to video rendering are checked against the PinP render matrix, which renders every effect combination for each kind of source (8/10-bit, 4:2:0/4:2:2/4:4:4, full range, RGB, palette, alpha, gray, rotated) and checks the frame count, the colours and transparency against a reference model, and that FFmpeg inserted no colour-changing conversion of its own. It takes a few minutes, so it runs only when asked:
+
+```terminal
+SSMM_RENDER_MATRIX=1 pytest tests/test_render_matrix.py
+```
+
+FFmpeg's behaviour differs between releases; GitHub Actions runs the whole suite, matrix included, with the distribution's FFmpeg and with the latest FFmpeg build. Locally, put another FFmpeg's `bin` folder first on `PATH` to test with it.
+
 ---
 
 ## 🙏 Acknowledgments

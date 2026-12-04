@@ -10,8 +10,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # FFmpeg changes how it converts and tags video between releases, so the suite,
+    # including the full PinP render matrix, runs on the distribution's FFmpeg and on
+    # the latest build.
+    strategy:
+      fail-fast: false
+      matrix:
+        ffmpeg: [distribution, latest]
     env:
       QT_QPA_PLATFORM: offscreen
+      SSMM_RENDER_MATRIX: '1'
     steps:
       - name: Check out
         uses: actions/checkout@v5
@@ -21,12 +29,22 @@ jobs:
         with:
           python-version: '3.11'
 
-      # FFmpeg is needed for the rotation test; the Qt libraries for the offscreen
-      # platform plugin.
+      # FFmpeg for the rendering tests; the Qt libraries for the offscreen platform plugin.
       - name: Install system packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Install the latest FFmpeg build
+        if: matrix.ffmpeg == 'latest'
+        run: |
+          curl -sSL -o ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+          mkdir "$RUNNER_TEMP/ffmpeg"
+          tar -xf ffmpeg.tar.xz -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
+          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+
+      - name: Show FFmpeg version
+        run: ffmpeg -version | head -n 1
 
       - name: Install dependencies
         run: |
