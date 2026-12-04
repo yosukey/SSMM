@@ -1,4 +1,5 @@
 # watermark.py
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -27,51 +28,63 @@ def render_watermark_overlay(params: ProjectParameters, width: int, height: int)
     if not font_path.exists():
         raise FileNotFoundError(f"Font file not found: {font_path}")
 
-    font_size_px = int(height * (params.watermark_fontsize / 100))
+    font_size_px = max(1, int(height * (params.watermark_fontsize / 100)))
     font = ImageFont.truetype(str(font_path), font_size_px)
 
     rgb_color = config.WATERMARK_COLOR_OPTIONS_RGB.get(params.watermark_color, (255, 255, 255))
     fill_color = (*rgb_color, int(255 * (params.watermark_opacity / 100)))
+    # Transparent pixels carry the text color, so resampling during rotation does
+    # not pull dark fringes into the edges.
+    clear = (*rgb_color, 0)
 
     bbox = font.getbbox(params.watermark_text)
     # Clamp to at least 1px so unrenderable text does not produce a zero-sized canvas.
     text_width = max(1, bbox[2] - bbox[0])
     text_height = max(1, bbox[3] - bbox[1])
-    text_offset_y = bbox[1]
-    stamp_canvas_size = (text_width, text_height)
-    text_draw_pos = (0, -text_offset_y)
 
-    stamp_img = Image.new('RGBA', stamp_canvas_size, (0, 0, 0, 0))
-    draw_stamp = ImageDraw.Draw(stamp_img)
-    draw_stamp.text(text_draw_pos, params.watermark_text, font=font, fill=fill_color)
+    stamp_img = Image.new('RGBA', (text_width, text_height), clear)
+    # Offset by the bbox origin so glyphs that start left of the pen position (or
+    # above the ascender line) are not clipped.
+    ImageDraw.Draw(stamp_img).text((-bbox[0], -bbox[1]), params.watermark_text, font=font, fill=fill_color)
 
-    if params.watermark_rotation != "None":
-        angle = -int(params.watermark_rotation)
-        stamp_img = stamp_img.rotate(angle, expand=True, resample=Image.BICUBIC)
-
-    final_image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
-    stamp_w, stamp_h = stamp_img.size
+    angle = -int(params.watermark_rotation) if params.watermark_rotation != "None" else 0
 
     if params.watermark_tile:
-        base_spacing_x = int(text_width * 0.8)
-        base_spacing_y = int(text_height * 2.0)
+        step_x = max(1, text_width + int(text_width * 0.8))
+        step_y = max(1, text_height + int(text_height * 2.0))
+        if not angle:
+            return _tile(stamp_img, width, height, step_x, step_y, clear)
+        # Tile an unrotated canvas that covers the frame at any angle, then rotate it
+        # as a whole, so the spacing between rows matches the unrotated layout.
+        side = math.ceil(math.hypot(width, height))
+        tiled = _tile(stamp_img, side, side, step_x, step_y, clear)
+        tiled = tiled.rotate(angle, resample=Image.BILINEAR, fillcolor=clear)
+        left, top = (side - width) // 2, (side - height) // 2
+        return tiled.crop((left, top, left + width, top + height))
 
-        step_x = text_width + base_spacing_x
-        step_y = text_height + base_spacing_y
-
-        if params.watermark_rotation != "None":
-            step_y = int(text_height * 1.5)
-
-        step_x = max(1, step_x)
-        step_y = max(1, step_y)
-
-        for y in range(-stamp_h, height + stamp_h, step_y):
-            for x in range(-stamp_w, width + stamp_w, step_x):
-                x_offset = (step_x // 2) if (y // step_y) % 2 != 0 else 0
-                final_image.paste(stamp_img, (x + x_offset, y), stamp_img)
-    else:
-        pos_x = (width - stamp_w) // 2
-        pos_y = (height - stamp_h) // 2
-        final_image.paste(stamp_img, (pos_x, pos_y), stamp_img)
-
+    if angle:
+        stamp_img = stamp_img.rotate(angle, expand=True, resample=Image.BILINEAR, fillcolor=clear)
+    final_image = Image.new('RGBA', (width, height), clear)
+    _composite(final_image, stamp_img, (width - stamp_img.width) // 2, (height - stamp_img.height) // 2)
     return final_image
+
+
+def _composite(dest: Image.Image, src: Image.Image, x: int, y: int):
+    """Alpha-composite ``src`` onto ``dest`` at (x, y); parts outside ``dest`` are dropped.
+
+    Image.paste() with a mask would interpolate the alpha channel instead of
+    compositing it (a 50% stamp on a transparent canvas would end up at 25%).
+    """
+    left, top = max(0, -x), max(0, -y)
+    right, bottom = min(src.width, dest.width - x), min(src.height, dest.height - y)
+    if right > left and bottom > top:
+        dest.alpha_composite(src, dest=(x + left, y + top), source=(left, top, right, bottom))
+
+
+def _tile(stamp: Image.Image, width: int, height: int, step_x: int, step_y: int, clear) -> Image.Image:
+    canvas = Image.new('RGBA', (width, height), clear)
+    for row, y in enumerate(range(-stamp.height, height + stamp.height, step_y)):
+        x_offset = step_x // 2 if row % 2 else 0
+        for x in range(-stamp.width, width + stamp.width, step_x):
+            _composite(canvas, stamp, x + x_offset, y)
+    return canvas

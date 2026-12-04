@@ -242,6 +242,21 @@ class VideoProcessor(QObject):
     def _intermediate_container_for(codec: str) -> str:
         return config.INTERMEDIATE_CONTAINER_AV1 if 'av1' in codec else config.INTERMEDIATE_CONTAINER
 
+    # RGB sources (PDF pages, boundary frames, the watermark) are converted with the
+    # BT.709 matrix the output is tagged with; swscale would otherwise use BT.601.
+    _RGB_TO_BT709 = "out_color_matrix=bt709:out_range=tv"
+
+    @classmethod
+    def _slide_background_filter(cls, width: int, height: int) -> str:
+        """Fit an RGB page into the output frame (black bars) as BT.709 YUV."""
+        return (f"scale={width}:{height}:force_original_aspect_ratio=decrease:{cls._RGB_TO_BT709},"
+                f"format=yuv420p,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1")
+
+    @classmethod
+    def _watermark_overlay_chains(cls, base_label: str, watermark_input_index: int, out_label: str) -> list[str]:
+        return [f"[{watermark_input_index}:v]scale={cls._RGB_TO_BT709},format=yuva420p[wm]",
+                f"{base_label}[wm]overlay=x=0:y=0{out_label}"]
+
     def run_video_creation(self, project_model: ProjectModel):
         with SleepInhibitor(self.log_message.emit):
             self.watermark_path = None
@@ -690,13 +705,12 @@ class VideoProcessor(QObject):
         # its frames lie on the output grid and '-t' yields exactly the quantized count.
         builder.add_input(image, ['-framerate', str(fps), '-loop', '1'])
 
-        filter_chains = [f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[v_scaled]"]
+        filter_chains = [f"[0:v]{self._slide_background_filter(width, height)}[v_scaled]"]
         final_video_stream = "[v_scaled]"
 
         if self.watermark_path:
             builder.add_input(self.watermark_path)
-            watermark_input_index = len(builder.inputs) - 1
-            filter_chains.append(f"{final_video_stream}[{watermark_input_index}:v]overlay=x=0:y=0[v_out]")
+            filter_chains += self._watermark_overlay_chains(final_video_stream, len(builder.inputs) - 1, "[v_out]")
             final_video_stream = "[v_out]"
 
         if audio_path:
@@ -783,7 +797,7 @@ class VideoProcessor(QObject):
         video_source = f"[1:{video_index}]" if isinstance(video_index, int) else "[1:v:0]"
         pinp_filters = self._pinp_video_filters(slide, geometry['width'], geometry['height'])
         filter_chains = [
-            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[bg]",
+            f"[0:v]{self._slide_background_filter(width, height)}[bg]",
             f"{video_source}{','.join(pinp_filters)}[fg]",
             # 'repeat' holds the last video frame when the video stream ends before the
             # segment (shorter than its audio, or a frame rate off the output grid).
@@ -800,8 +814,7 @@ class VideoProcessor(QObject):
 
         if self.watermark_path:
             builder.add_input(self.watermark_path)
-            watermark_input_index = len(builder.inputs) - 1
-            filter_chains.append(f"{final_stream_name}[{watermark_input_index}:v]overlay=x=0:y=0[out]")
+            filter_chains += self._watermark_overlay_chains(final_stream_name, len(builder.inputs) - 1, "[out]")
             final_stream_name = "[out]"
 
         if slide.audio_streams:
@@ -823,12 +836,13 @@ class VideoProcessor(QObject):
         temp_dir = output_path.parent
         prev_frame = temp_dir / f'prev_frame_{index}.png'
         next_frame = temp_dir / f'next_frame_{index}.png'
+        fps = model.parameters.fps
 
-        # Last frame of the previous segment: seek close to its end and let
-        # '-update 1' keep overwriting the image, so the file ends up holding the
+        # Last frame of the previous segment: seek a few frames before its end and
+        # let '-update 1' keep overwriting the image, so the file ends up holding the
         # final decoded frame (a plain '-sseof' can seek before the start of
         # sub-second clips and yield no frame at all).
-        prev_seek = max(0.0, self._get_media_duration(prev_video) - 1.0)
+        prev_seek = max(0.0, self._get_media_duration(prev_video) - 3.0 / fps)
         builder_prev = self._create_ffmpeg_builder()
         builder_prev.add_input(prev_video, ['-ss', str(prev_seek)])
         builder_prev.set_output(prev_frame, ['-map', '0:v:0', '-update', '1'])
@@ -847,82 +861,53 @@ class VideoProcessor(QObject):
     def _build_interval(self, model, prev_frame: Path, next_frame: Path, slide_with_settings: Slide,
                         temp_dir: Path, codec: str, suffix: str, apply_watermark: bool,
                         output_path: Optional[Path] = None) -> Path:
-        """Build the interval between two slides from their boundary frames."""
-        fps = model.parameters.fps
+        """Build the interval between two slides from their boundary frames in one encode."""
+        params = model.parameters
+        fps = params.fps
+        width, height = map(int, params.resolution.split('x'))
         interval_duration = quantize_duration(slide_with_settings.interval_to_next, fps)
         output_path = output_path or self._segment_path(temp_dir, f"interval_{suffix}")
         ffmpeg_keyword = config.TRANSITION_MAPPINGS.get(slide_with_settings.transition_to_next)
 
-        if not ffmpeg_keyword:
+        builder = self._create_ffmpeg_builder()
+        for frame in (prev_frame, next_frame):
+            builder.add_input(frame, ['-framerate', str(fps), '-loop', '1', '-t', str(interval_duration)])
+        # The interval's audio is silence on both sides, so a fresh silent source is
+        # used instead of crossfading two silent tracks. (With xfade and acrossfade in
+        # one graph, FFmpeg drops the audio stream entirely at 3-5 fps.)
+        builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi', '-t', str(interval_duration)])
+        background = self._slide_background_filter(width, height)
+
+        if ffmpeg_keyword:
+            filter_chains = [f"[0:v]{background}[s0]", f"[1:v]{background}[s1]",
+                             f"[s0][s1]xfade=transition={ffmpeg_keyword}:duration={interval_duration}:offset=0[v]"]
+        else:
             # Hold the previous frame for the first half and the next frame for the
-            # second half. The two clips' frame counts sum exactly to the interval, so
-            # the segment matches the duration the chapter/metadata math assumes.
+            # second half; the frame counts sum exactly to the interval.
             total_frames = round(interval_duration * fps)
             first_frames = math.ceil(total_frames / 2)
             second_frames = total_frames - first_frames
-            clips = self._still_clips_from_frames(
-                model, [(prev_frame, first_frames / fps), (next_frame, second_frames / fps)],
-                codec, temp_dir, suffix, apply_watermark)
-            concat_list = self._write_concat_list(temp_dir / f'concat_interval_{suffix}.txt', clips)
-            builder = self._create_ffmpeg_builder()
-            builder.add_input(concat_list, ['-f', 'concat', '-safe', '0'])
-            builder.set_output(output_path, ['-c', 'copy'])
-            self._run_subprocess(builder.build())
-            self._cleanup_files(*clips, concat_list)
-        else:
-            clips = self._still_clips_from_frames(
-                model, [(prev_frame, interval_duration), (next_frame, interval_duration)],
-                codec, temp_dir, suffix, apply_watermark)
-            # The interval's audio is silence on both sides, so instead of crossfading
-            # the two silent tracks a fresh silent source is used. (With xfade and
-            # acrossfade in one graph, FFmpeg drops the audio stream entirely at very
-            # low frame rates such as 3-5 fps.)
-            filter_complex = f"[0:v][1:v]xfade=transition={ffmpeg_keyword}:duration={interval_duration}:offset=0[v]"
-            video_opts = self._get_video_encoding_options(model.parameters, pass_num=1, is_single_pass_override=True)
-            outputs = (['-map', '[v]', '-map', '2:a', '-c:v', codec] + video_opts
-                       + self._get_intermediate_audio_options(model.parameters)
-                       + ['-t', str(interval_duration), '-r', str(fps)])
-            builder = self._create_ffmpeg_builder()
-            builder.add_input(clips[0]).add_input(clips[1])
-            builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi', '-t', str(interval_duration)])
-            builder.set_filter_complex(filter_complex)
-            builder.set_output(output_path, outputs)
-            self._run_subprocess(builder.build())
-            self._cleanup_files(*clips)
+            filter_chains = [f"[0:v]{background},trim=end_frame={first_frames}[s0]"]
+            if second_frames > 0:
+                filter_chains += [f"[1:v]{background},trim=end_frame={second_frames},setpts=PTS-STARTPTS[s1]",
+                                  "[s0][s1]concat=n=2:v=1:a=0[v]"]
+            else:
+                filter_chains.append("[s0]null[v]")
+        video_stream = "[v]"
 
-        return output_path
+        if apply_watermark and self.watermark_path:
+            builder.add_input(self.watermark_path)
+            filter_chains += self._watermark_overlay_chains(video_stream, len(builder.inputs) - 1, "[v_out]")
+            video_stream = "[v_out]"
 
-    def _still_clips_from_frames(self, model, frame_specs: list[tuple[Path, float]], codec: str,
-                                 temp_dir: Path, suffix: str, apply_watermark: bool) -> list[Path]:
-        """Encode each (frame, duration) pair into a still clip with silent audio."""
-        params = model.parameters
-        fps = params.fps
-        width, height = map(int, params.resolution.split('x'))
+        builder.set_filter_complex(";".join(filter_chains))
         video_opts = self._get_video_encoding_options(params, pass_num=1, is_single_pass_override=True)
-        audio_opts = self._get_intermediate_audio_options(params)
-
-        clips = []
-        for n, (frame_path, clip_duration) in enumerate(frame_specs):
-            clip_path = self._segment_path(temp_dir, f"still_{suffix}_{n}")
-            quantized_duration = quantize_duration(clip_duration, fps)
-            builder = self._create_ffmpeg_builder()
-            builder.add_input(frame_path, ['-framerate', str(fps), '-loop', '1'])
-            builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi', '-t', str(quantized_duration)])
-
-            filter_chains = [f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[v_scaled]"]
-            final_video_stream = "[v_scaled]"
-            if apply_watermark and self.watermark_path:
-                builder.add_input(self.watermark_path)
-                filter_chains.append(f"{final_video_stream}[2:v]overlay=x=0:y=0[v_out]")
-                final_video_stream = "[v_out]"
-            builder.set_filter_complex(";".join(filter_chains))
-
-            output_options = (['-map', final_video_stream, '-map', '1:a', '-c:v', codec] + video_opts + audio_opts
-                              + ['-t', str(quantized_duration), '-r', str(fps)])
-            builder.set_output(clip_path, output_options)
-            self._run_subprocess(builder.build())
-            clips.append(clip_path)
-        return clips
+        builder.set_output(output_path,
+                           ['-map', video_stream, '-map', '2:a', '-c:v', codec] + video_opts
+                           + self._get_intermediate_audio_options(params)
+                           + ['-t', str(interval_duration), '-r', str(fps)])
+        self._run_subprocess(builder.build())
+        return output_path
 
     def _get_media_duration(self, media_path: Path) -> float:
         try:
@@ -1057,7 +1042,7 @@ class VideoProcessor(QObject):
                 # map the CRF (0-51, lower is better) to -q:v (1-100, higher is better).
                 low, high = config.ENCODING_CRF_RANGE
                 clamped = max(low, min(high, value))
-                options.extend(['-q:v', str(round((high - clamped) / (high - low) * 100))])
+                options.extend(['-q:v', str(max(1, round((high - clamped) / (high - low) * 100)))])
             else:
                 options.extend(['-crf', str(value)])
                 if codec == 'libaom-av1':
@@ -1070,6 +1055,12 @@ class VideoProcessor(QObject):
                 maxrate = int(value * config.VBR_MAXRATE_MULTIPLIER)
                 bufsize = int(value * config.VBR_BUFSIZE_MULTIPLIER)
                 options.extend(['-maxrate', f'{maxrate}k', '-bufsize', f'{bufsize}k'])
+            else:
+                # -b:v alone is an average target; pin the rate to make it constant.
+                bufsize = int(value * config.CBR_BUFSIZE_MULTIPLIER)
+                options.extend(['-minrate', f'{value}k', '-maxrate', f'{value}k', '-bufsize', f'{bufsize}k'])
+                if 'nvenc' in codec or 'amf' in codec:
+                    options.extend(['-rc', 'cbr'])
 
         if not is_single_pass_override and params.encoding_pass == "TWO_PASS" and mode != "QUALITY":
             if codec in config.TWO_PASS_ENCODERS:
