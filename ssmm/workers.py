@@ -53,9 +53,8 @@ class ProjectSetupWorker(QObject):
                     toml_file, project_folder_override=folder_override)
                 if model:
                     self.validator.probe_and_cache_all_materials(model)
-                    # Recompute if ANY slide is missing its p-hash/thumbnail, not just
-                    # the first — a partially-populated file would otherwise leave later
-                    # rows without thumbnails and without change-detection hashes.
+                    # Recompute if any slide is missing its p-hash/thumbnail, so no row
+                    # is left without a thumbnail or change-detection hash.
                     if model.slides and any(not s.p_hash for s in model.slides):
                          self.validator.compute_and_populate_pdf_details(model)
                 return model

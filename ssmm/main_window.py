@@ -528,9 +528,8 @@ class MainWindow(QWidget):
         self.current_theme = app_theme.apply(QApplication.instance(), code)
         app_settings.set_theme(code)
 
-        # The slide table's selection colors are hardcoded per theme and were only
-        # applied once at construction; rebuild them so a runtime theme switch does
-        # not leave stale (wrong-theme) highlight colors on the table.
+        # The slide table's selection colors are fixed per theme; rebuild them so a
+        # runtime theme switch does not leave the previous theme's highlight colors.
         from ssmm.ui_main import slide_table_stylesheet
         self.slide_table.setStyleSheet(slide_table_stylesheet())
 
@@ -1025,8 +1024,8 @@ class MainWindow(QWidget):
             self.run_ffmpeg_installation()
 
     def run_ffmpeg_installation(self):
-        # Release the previous dialog instead of leaking it (it was parented to the
-        # window, so closing alone never freed it).
+        # The dialog is parented to the window, so closing it does not free it;
+        # release the previous one explicitly.
         if self.progress_dialog is not None:
             self.progress_dialog.deleteLater()
         self.progress_dialog = InstallProgressDialog(self)
@@ -1141,12 +1140,6 @@ class MainWindow(QWidget):
 
         if not self.filename_input.text() and self.project_model.project_folder:
             self.filename_input.setText(self.project_model.project_folder.name)
-
-        # Record the successfully loaded project in the recent list. A DougaMeijin
-        # import is recorded as the extracted project folder: re-opening the .dmj
-        # would extract yet another copy of it.
-        # (The recent-list entry is recorded in on_state_changed, once the PDF check
-        # has accepted the project.)
 
         # A freshly loaded project matches its saved state; start clean.
         self._clear_dirty()
@@ -1503,8 +1496,7 @@ class MainWindow(QWidget):
             formatted_time = self._format_elapsed_time(elapsed_time)
             QMessageBox.information(self, self.tr('Success'), self.tr('{0} created successfully at {1}\nTime taken: {2}').format(process_name, message, formatted_time))
         elif message != "Canceled by user.":
-            # Use the translated noun as-is; lowercasing it breaks non-English text
-            # and only ever produced ASCII-cased English.
+            # Use the translated noun as-is; lowercasing it breaks non-English text.
             QMessageBox.critical(self, self.tr('Error'), self.tr('An error occurred during {0} creation:\n{1}').format(process_name, message))
         
         self.progress_bar.setValue(0)
@@ -1905,7 +1897,7 @@ class MainWindow(QWidget):
         # Returns False to signal "do not proceed"; it must not itself destroy the
         # loaded project. The load-path caller (on_state_changed) clears the project
         # on False, while the re-validation caller (run_validation) simply aborts,
-        # so an accidental Cancel here no longer discards unsaved slide edits.
+        # so an accidental Cancel here does not discard unsaved slide edits.
         if not self.project_model.project_folder or not self.project_model.project_folder.is_dir():
             return False
         try:

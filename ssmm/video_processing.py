@@ -110,8 +110,7 @@ class VideoProcessor(QObject):
     def cancel(self):
         # cancel() runs on the GUI thread, but QProcess is thread-affine and must not
         # be touched from here. Only flip the flag; the worker thread's own polling in
-        # _run_subprocess notices it and kills its QProcess safely. This removes both
-        # the check/start race window and the pid-reuse hazard of an os.kill-by-pid.
+        # _run_subprocess notices it and kills its QProcess safely.
         self._set_canceled(True)
 
     @Slot(ProjectModel, bool)
@@ -173,9 +172,8 @@ class VideoProcessor(QObject):
             timeout_ms = (timeout_sec * 1000) if timeout_sec is not None else config.FFMPEG_ENCODE_TIMEOUT_MS
             # Poll instead of a single blocking wait so a cancel raised on the GUI
             # thread is acted on within one poll interval by killing this QProcess
-            # here on the worker thread (the only thread allowed to touch it). This
-            # also closes the old check/start cancel race: a process started just
-            # after the entry check is killed on the very next poll.
+            # here on the worker thread (the only thread allowed to touch it). A
+            # process started just after the entry check is killed on the next poll.
             poll_ms = 200
             deadline = time.monotonic() + timeout_ms / 1000.0
             finished_normally = False

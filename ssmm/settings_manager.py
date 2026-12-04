@@ -506,9 +506,8 @@ class SettingsManager(QObject):
             return False
 
         # Write atomically: write to a temp file in the same directory, fsync, then
-        # os.replace() into place. A crash, full disk, or write error mid-save can no
-        # longer truncate or corrupt the existing settings.toml (which the loader would
-        # otherwise silently discard, losing every per-slide setting).
+        # os.replace() into place, so a crash, full disk or write error mid-save
+        # cannot truncate or corrupt the existing settings.toml.
         tmp_path = file_path.with_name(file_path.name + f".tmp-{os.getpid()}")
         try:
             with open(tmp_path, 'w', encoding='utf-8') as f:

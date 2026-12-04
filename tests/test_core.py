@@ -282,7 +282,7 @@ def test_av1_intermediate_support_check(monkeypatch, qapp):
 
 def test_concat_list_uses_absolute_paths(tmp_path, monkeypatch):
     # The concat demuxer resolves relative entries against the list file's folder,
-    # which doubled the path for a relative output folder on Python < 3.12.
+    # and Python < 3.12 keeps mkdtemp() results relative.
     monkeypatch.chdir(tmp_path)
     (tmp_path / "out").mkdir()
     vp = VideoProcessor()
@@ -308,7 +308,7 @@ def test_option_values_in_the_wrong_form_are_recovered(qapp):
 
 def test_state_change_keeps_still_enabled_controls_untouched(qapp, monkeypatch):
     # Disabling and re-enabling the slide table on VALIDATED -> READY_TO_VALIDATE
-    # dropped keyboard focus, so typing "12" into an interval cell stored 1.
+    # would drop keyboard focus, so typing "12" into an interval cell would store 1.
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtWidgets import QMessageBox
     from ssmm.main_window import MainWindow
@@ -385,7 +385,7 @@ def _count_streams(path):
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
 @pytest.mark.parametrize("fps", [3, 5, 30])
 def test_transition_interval_keeps_audio_at_low_frame_rates(tmp_path, fps):
-    # With xfade and acrossfade in one graph FFmpeg dropped the audio stream at 3-5 fps.
+    # With xfade and acrossfade in one graph FFmpeg drops the audio stream at 3-5 fps.
     from types import SimpleNamespace
     for name, color in (("a.png", "red"), ("b.png", "blue")):
         Image.new("RGB", (160, 90), color).save(tmp_path / name)
@@ -401,8 +401,8 @@ def test_transition_interval_keeps_audio_at_low_frame_rates(tmp_path, fps):
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
 def test_pinp_segment_has_exact_frame_count(tmp_path):
-    # A 0.92 s 50 fps clip at 60 fps output must give ceil(0.92*60) = 56 frames; the
-    # background still looping at the image2 default of 25 fps cut it to 55.
+    # A 0.92 s 50 fps clip at 60 fps output must give ceil(0.92*60) = 56 frames; a
+    # background still looping at the image2 default of 25 fps would cut it to 55.
     from types import SimpleNamespace
     video = tmp_path / "v.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x120:r=50:d=0.92",
@@ -520,7 +520,7 @@ def test_malformed_settings_file_loads_with_defaults(tmp_path, qapp):
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
 def test_project_path_given_at_startup_is_loaded(tmp_path, qapp, monkeypatch):
     # The project from the command line is loaded right after the startup encoder
-    # test; a guard against loading "while a task runs" once blocked it for good.
+    # test, which must not count as a running task that blocks loading.
     from PySide6.QtWidgets import QMessageBox
     from ssmm import app_settings
     from ssmm.main_window import MainWindow

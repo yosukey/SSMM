@@ -120,7 +120,7 @@ class SlideTableWidget(QTableWidget):
 
 
 def make_step_badge(number: int) -> QLabel:
-    """A small rounded, numbered badge that replaces the old emoji step markers.
+    """A small rounded, numbered step badge.
     Colors come from the app QSS via the 'stepBadge' object name."""
     badge = QLabel(str(number))
     badge.setObjectName("stepBadge")
@@ -327,8 +327,7 @@ class Ui_MainWindow(object):
         # Main Controls
         MainWindow.progress_bar = QProgressBar()
         MainWindow.progress_bar.setVisible(True)
-        # Numbered badges replace the old emoji step markers (1️⃣…); the badge
-        # carries the step number so the label holds only the title.
+        # The badge carries the step number, so the label holds only the title.
         MainWindow.step1_badge = make_step_badge(1)
         MainWindow.step1_label = QLabel(MainWindow.tr("Select Project Folder"))
         MainWindow.step1_label.setProperty('class', 'stepLabel')

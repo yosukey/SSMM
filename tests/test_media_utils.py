@@ -47,7 +47,7 @@ def test_display_aspect_ratio_handles_rotation_and_dar():
 
 
 @pytest.mark.parametrize("seconds, expected", [
-    (299.6, "5m0s"),   # used to be formatted as "4m60s"
+    (299.6, "5m0s"),   # not "4m60s"
     (59.4, "59s"),
     (61, "1m1s"),
     (0, "0s"),

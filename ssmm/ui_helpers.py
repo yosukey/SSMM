@@ -170,8 +170,7 @@ def letterbox_pixmap(base_pixmap: QPixmap, output_width: int, output_height: int
         canvas_w, canvas_h = img_w, max(1, round(img_w / target_aspect))
     else:
         canvas_w, canvas_h = max(1, round(img_h * target_aspect)), img_h
-    # Composite with QPainter: no PIL/PNG round trip, which took seconds for a
-    # page rendered at 4K output width.
+    # Composite with QPainter; a PIL/PNG round trip takes seconds at 4K width.
     canvas = QPixmap(canvas_w, canvas_h)
     canvas.fill(QColor("black"))
     painter = QPainter(canvas)

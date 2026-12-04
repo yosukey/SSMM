@@ -106,9 +106,8 @@ class PageMappingDialog(QDialog):
         super().__init__(parent)
         self.finished.connect(self.deleteLater)
         self.setWindowTitle(self.tr("Map Slide Settings to New PDF Structure"))
-        # A fixed 700px height overflows small laptop screens (e.g. 1366x768), clipping
-        # the OK/Cancel row off-screen with no way to reach it. Use a preferred size with
-        # a smaller minimum so the dialog stays resizable and always fits.
+        # A preferred size with a smaller minimum keeps the dialog resizable, so the
+        # OK/Cancel row stays reachable on small screens (e.g. 1366x768).
         self.resize(850, 700)
         self.setMinimumSize(600, 400)
 

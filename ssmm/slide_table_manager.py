@@ -188,8 +188,7 @@ class SlideTableManager(QObject):
             self.table.setHorizontalHeaderLabels(headers)
             self.table.setRowCount(len(self.project_model.slides))
 
-            # Always offer the unassigned option so any row can be returned to
-            # unassigned (previously only rows that were unassigned at build time had it).
+            # Always offer the unassigned option so any row can be returned to unassigned.
             all_material_choices = [config.UNASSIGNED_MATERIAL_NAME, config.SILENT_MATERIAL_NAME] + self.project_model.available_materials
 
             for idx, slide in enumerate(self.project_model.slides):
@@ -479,8 +478,7 @@ class SlideTableManager(QObject):
         v_scroll_bar.setValue(current_scroll_pos)
     
     def _debounce_action(self, timer_key: str, action: Callable[[], None], delay_ms: int):
-        # Reuse a single timer per key. Creating a fresh QTimer on every change (each
-        # keystroke/spin step) leaked a dead timer object for the manager's lifetime.
+        # Reuse a single timer per key instead of creating one per keystroke/spin step.
         timer = self.timers.get(timer_key)
         if timer is None:
             timer = QTimer(self)

@@ -96,11 +96,9 @@ class ProjectValidator:
             has_video_ext = material_path.suffix.lower() in config.SUPPORTED_VIDEO_FORMATS
             duration, video_info, audio_streams = self._get_media_info(material_path)
 
-            # Classify by the streams ffprobe actually found, not by the file extension.
-            # A container with a video extension but no decodable video stream (e.g. an
-            # audio-only .mp4/.mov) must be treated as audio, not as a PinP video —
-            # otherwise its empty tech_info later triggers 'None > 0' TypeErrors and the
-            # renderer tries to overlay a non-existent video stream.
+            # Classify by the streams ffprobe actually found, not by the file extension:
+            # a container with a video extension but no video stream (e.g. an
+            # audio-only .mp4/.mov) is an audio material, not a PinP video.
             is_video = has_video_ext and bool(video_info)
             if is_video:
                 tech_info = video_info
@@ -755,7 +753,6 @@ class ProjectValidator:
                 if not mf_path.exists(): continue
 
                 try:
-                    # Use the public method (handles caching)
                     self.analyze_material(mf_path, Slide())
                     
                     file_hash = self.get_file_hash(mf_path)
