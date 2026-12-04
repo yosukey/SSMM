@@ -82,9 +82,20 @@ def _composite(dest: Image.Image, src: Image.Image, x: int, y: int):
 
 
 def _tile(stamp: Image.Image, width: int, height: int, step_x: int, step_y: int, clear) -> Image.Image:
+    """Tile ``stamp`` over a canvas, every other row shifted by half a step.
+
+    The grid is anchored at the canvas centre, so a stamp is always centred even
+    when the spacing is larger than the canvas.
+    """
     canvas = Image.new('RGBA', (width, height), clear)
-    for row, y in enumerate(range(-stamp.height, height + stamp.height, step_y)):
-        x_offset = step_x // 2 if row % 2 else 0
-        for x in range(-stamp.width, width + stamp.width, step_x):
-            _composite(canvas, stamp, x + x_offset, y)
+    center_x = (width - stamp.width) // 2
+    center_y = (height - stamp.height) // 2
+    rows_above = math.ceil((center_y + stamp.height) / step_y)
+    rows_below = math.ceil((height - center_y) / step_y)
+    for row in range(-rows_above, rows_below + 1):
+        y = center_y + row * step_y
+        x_start = center_x + (step_x // 2 if row % 2 else 0)
+        x_start -= math.ceil((x_start + stamp.width) / step_x) * step_x
+        for x in range(x_start, width, step_x):
+            _composite(canvas, stamp, x, y)
     return canvas
