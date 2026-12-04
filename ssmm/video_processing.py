@@ -244,6 +244,9 @@ class VideoProcessor(QObject):
 
     # RGB sources (PDF pages, boundary frames, the watermark) are converted with the
     # BT.709 matrix the output is tagged with; swscale would otherwise use BT.601.
+    # Fill a leading gap with silence, so audio that starts after the file's first
+    # stream keeps its offset when the segments are joined.
+    _AUDIO_FROM_ZERO = "aresample=async=1:first_pts=0"
     _RGB_TO_BT709 = "out_color_matrix=bt709:out_range=tv"
 
     @classmethod
@@ -732,7 +735,7 @@ class VideoProcessor(QObject):
 
         # Pad the audio and cut every stream with the output '-t', so the segment is
         # exactly the frame-quantized length the chapter math assumes.
-        filter_chains.append(f"{audio_source}apad[a_out]")
+        filter_chains.append(f"{audio_source}{self._AUDIO_FROM_ZERO},apad[a_out]")
         builder.set_filter_complex(";".join(filter_chains))
 
         quantized_duration = quantize_duration(target_duration, fps)
@@ -750,6 +753,12 @@ class VideoProcessor(QObject):
         """
         effects = slide.video_effects
         filters = []
+        # FFmpeg rebases the file to its earliest stream. When the video starts later
+        # (e.g. behind encoder-delayed audio), hold its first frame over the gap so the
+        # PinP is visible from the first output frame without shifting A/V sync.
+        start_offset = slide.tech_info.get('start_offset') or 0
+        if isinstance(start_offset, (int, float)) and start_offset > 0:
+            filters.append(f"setpts=PTS-STARTPTS,tpad=start_duration={start_offset:.6f}:start_mode=clone")
         if slide.tech_info.get('is_interlaced'):
             filters.append("yadif")
         # The input is decoded with -noautorotate, so the rotation is applied once here.
@@ -825,7 +834,7 @@ class VideoProcessor(QObject):
             audio_source = f"[{silent_audio_input_index}:a]"
         # Audio shorter than the video is padded with silence instead of truncating
         # the whole segment (which would shift every following chapter).
-        filter_chains.append(f"{audio_source}apad[a_out]")
+        filter_chains.append(f"{audio_source}{self._AUDIO_FROM_ZERO},apad[a_out]")
 
         builder.set_filter_complex(";".join(filter_chains))
         builder.output_options = ['-map', final_stream_name, '-map', '[a_out]',

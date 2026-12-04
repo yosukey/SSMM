@@ -1216,6 +1216,15 @@ class ProjectValidator:
             duration = (parse_duration(format_data.get('duration'))
                         or max((parse_duration(s.get('duration')) for s in streams), default=0.0))
 
+            def parse_time(value) -> Optional[float]:
+                try:
+                    parsed = float(value)
+                except (ValueError, TypeError):
+                    return None
+                return parsed if math.isfinite(parsed) else None
+
+            format_start = parse_time(format_data.get('start_time'))
+
             # Cover art (an attached picture) is stored as a video stream but is not video.
             def is_real_video(stream) -> bool:
                 return (stream.get('codec_type') == 'video'
@@ -1282,6 +1291,10 @@ class ProjectValidator:
                         'is_interlaced': is_interlaced,
                         'rotate': rotation,
                     }
+                    # How much later than the file's start the video begins (seconds).
+                    video_start = parse_time(stream.get('start_time'))
+                    if format_start is not None and video_start is not None and video_start > format_start:
+                        video_info['start_offset'] = round(video_start - format_start, 6)
 
                 elif stream.get('codec_type') == 'audio':
                     tags = stream.get('tags', {})
