@@ -1680,10 +1680,12 @@ class MainWindow(QWidget):
         self.worker_manager.shutdown_transient_worker()
 
         if self.installer_thread and self.installer_thread.isRunning():
-            # run() blocks in a package-manager subprocess; kill that process so run()
-            # returns. terminate() is the last resort, so the QThread is never
-            # destroyed while running (a fatal Qt error on exit). The killed install
-            # still reports a failure; on_ffmpeg_install_finished ignores it.
+            # run() blocks reading a package-manager subprocess; killing it usually
+            # lets run() return. Processes it started (e.g. Homebrew's downloads) can
+            # keep the output pipe open, so terminate() follows after the timeout,
+            # and the QThread is never destroyed while running (a fatal Qt error on
+            # exit). The killed install still reports a failure, which
+            # on_ffmpeg_install_finished ignores while closing.
             self.installer_thread.cancel()
             if not self.installer_thread.wait(10000):
                 self.installer_thread.terminate()

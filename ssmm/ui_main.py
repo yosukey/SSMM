@@ -77,6 +77,33 @@ class NoWheelSpinBox(QSpinBox):
         event.ignore()
 
 
+class _FocusedWheelMixin:
+    """Take wheel steps only once focused (click or Tab), so the wheel scrolls the
+    step column instead of silently changing a parameter under the pointer."""
+
+    def _init_focused_wheel(self):
+        # The default WheelFocus policy would let the wheel itself focus the widget.
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
+
+class FocusedWheelComboBox(_FocusedWheelMixin, QComboBox):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._init_focused_wheel()
+
+
+class FocusedWheelSpinBox(_FocusedWheelMixin, QSpinBox):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._init_focused_wheel()
+
+
 def wrap_cell_widget(widget: QWidget, h_margin: int = 6, v_margin: int = 4) -> QWidget:
     container = QWidget()
     layout = QVBoxLayout(container)
@@ -217,17 +244,17 @@ class Ui_MainWindow(object):
         MainWindow.basic_tab = QWidget()
         MainWindow.basic_layout = QFormLayout()
         MainWindow.resolution_label = QLabel(MainWindow.tr("Resolution:"))
-        MainWindow.resolution_combo = QComboBox()
+        MainWindow.resolution_combo = FocusedWheelComboBox()
         MainWindow.resolution_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.basic_layout.addRow(MainWindow.resolution_label, MainWindow.resolution_combo)
         
         MainWindow.codec_label = QLabel(MainWindow.tr("Codec:"))
-        MainWindow.codec_combo = QComboBox()
+        MainWindow.codec_combo = FocusedWheelComboBox()
         MainWindow.codec_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.basic_layout.addRow(MainWindow.codec_label, MainWindow.codec_combo)
         MainWindow.hardware_encoding_label = QLabel(MainWindow.tr("Hardware Encoding:"))
         
-        MainWindow.hardware_encoding_combo = QComboBox()
+        MainWindow.hardware_encoding_combo = FocusedWheelComboBox()
         MainWindow.hardware_encoding_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.basic_layout.addRow(MainWindow.hardware_encoding_label, MainWindow.hardware_encoding_combo)
         
@@ -238,15 +265,15 @@ class Ui_MainWindow(object):
         MainWindow.audio_tab = QWidget()
         audio_layout = QFormLayout(MainWindow.audio_tab)
         MainWindow.audio_bitrate_label = QLabel(MainWindow.tr("Audio Bitrate (-b:a):"))
-        MainWindow.audio_bitrate_combo = QComboBox()
+        MainWindow.audio_bitrate_combo = FocusedWheelComboBox()
         MainWindow.audio_bitrate_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         audio_layout.addRow(MainWindow.audio_bitrate_label, MainWindow.audio_bitrate_combo)
         MainWindow.audio_sample_rate_label = QLabel(MainWindow.tr("Audio Sample Rate (-ar):"))
-        MainWindow.audio_sample_rate_combo = QComboBox()
+        MainWindow.audio_sample_rate_combo = FocusedWheelComboBox()
         MainWindow.audio_sample_rate_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         audio_layout.addRow(MainWindow.audio_sample_rate_label, MainWindow.audio_sample_rate_combo)
         MainWindow.audio_channels_label = QLabel(MainWindow.tr("Audio Channels (-ac):"))
-        MainWindow.audio_channels_combo = QComboBox()
+        MainWindow.audio_channels_combo = FocusedWheelComboBox()
         MainWindow.audio_channels_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         audio_layout.addRow(MainWindow.audio_channels_label, MainWindow.audio_channels_combo)
         
@@ -258,7 +285,7 @@ class Ui_MainWindow(object):
         audio_layout.addRow(MainWindow.normalize_loudness_checkbox)
 
         MainWindow.normalize_loudness_mode_label = QLabel(MainWindow.tr("Mode:"))
-        MainWindow.normalize_loudness_mode_combo = QComboBox()
+        MainWindow.normalize_loudness_mode_combo = FocusedWheelComboBox()
         # The item data is the parameter value (a config.LOUDNORM_MODES key).
         for mode_key, mode_label in config.LOUDNORM_MODES.items():
             MainWindow.normalize_loudness_mode_combo.addItem(mode_label, mode_key)
@@ -277,23 +304,23 @@ class Ui_MainWindow(object):
 
         # FPS settings
         MainWindow.fps_label = QLabel(MainWindow.tr("FPS:"))
-        MainWindow.fps_combo = QComboBox()
+        MainWindow.fps_combo = FocusedWheelComboBox()
         MainWindow.fps_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         video_layout.addRow(MainWindow.fps_label, MainWindow.fps_combo)
 
         MainWindow.encoding_mode_label = QLabel(MainWindow.tr("Encoding Mode:"))
-        MainWindow.encoding_mode_combo = QComboBox()
+        MainWindow.encoding_mode_combo = FocusedWheelComboBox()
         video_layout.addRow(MainWindow.encoding_mode_label, MainWindow.encoding_mode_combo)
         
         MainWindow.value_label = QLabel(MainWindow.tr("Quality (0-51):"))
-        MainWindow.value_spin = QSpinBox()
+        MainWindow.value_spin = FocusedWheelSpinBox()
         # Initial range/value matching the CRF label; reconfigured at runtime by the encoding-mode handler.
         MainWindow.value_spin.setRange(0, 51)
         MainWindow.value_spin.setValue(23)
         video_layout.addRow(MainWindow.value_label, MainWindow.value_spin)
         
         MainWindow.pass_label = QLabel(MainWindow.tr("Passes:"))
-        MainWindow.pass_combo = QComboBox()
+        MainWindow.pass_combo = FocusedWheelComboBox()
         video_layout.addRow(MainWindow.pass_label, MainWindow.pass_combo)
         
         # Separator before the preview checkbox
@@ -320,26 +347,26 @@ class Ui_MainWindow(object):
         MainWindow.watermark_text_input = QLineEdit()
         MainWindow.watermark_layout.addRow(MainWindow.watermark_text_label, MainWindow.watermark_text_input)
         MainWindow.watermark_opacity_label = QLabel(MainWindow.tr("Opacity (%):"))
-        MainWindow.watermark_opacity_spin = QSpinBox()
+        MainWindow.watermark_opacity_spin = FocusedWheelSpinBox()
         MainWindow.watermark_opacity_spin.setRange(0, 100)
         MainWindow.watermark_opacity_spin.setSuffix(MainWindow.tr("%"))
         MainWindow.watermark_layout.addRow(MainWindow.watermark_opacity_label, MainWindow.watermark_opacity_spin)
         MainWindow.watermark_color_label = QLabel(MainWindow.tr("Color:"))
-        MainWindow.watermark_color_combo = QComboBox()
+        MainWindow.watermark_color_combo = FocusedWheelComboBox()
         MainWindow.watermark_color_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.watermark_layout.addRow(MainWindow.watermark_color_label, MainWindow.watermark_color_combo)
         MainWindow.watermark_fontsize_label = QLabel(MainWindow.tr("Font Size (% of video height):"))
-        MainWindow.watermark_fontsize_spin = QSpinBox()
+        MainWindow.watermark_fontsize_spin = FocusedWheelSpinBox()
         MainWindow.watermark_fontsize_spin.setRange(1, 100)
         MainWindow.watermark_fontsize_spin.setSuffix(MainWindow.tr("%"))
         MainWindow.watermark_layout.addRow(MainWindow.watermark_fontsize_label, MainWindow.watermark_fontsize_spin)
         MainWindow.watermark_fontfamily_label = QLabel(MainWindow.tr("Font Family:"))
-        MainWindow.watermark_fontfamily_combo = QComboBox()
+        MainWindow.watermark_fontfamily_combo = FocusedWheelComboBox()
         MainWindow.watermark_fontfamily_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.watermark_layout.addRow(MainWindow.watermark_fontfamily_label, MainWindow.watermark_fontfamily_combo)
         
         MainWindow.watermark_rotation_label = QLabel(MainWindow.tr("Rotation:"))
-        MainWindow.watermark_rotation_combo = QComboBox()
+        MainWindow.watermark_rotation_combo = FocusedWheelComboBox()
         MainWindow.watermark_rotation_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.watermark_layout.addRow(MainWindow.watermark_rotation_label, MainWindow.watermark_rotation_combo)
         
@@ -520,6 +547,11 @@ class Ui_MainWindow(object):
         MainWindow.ffmpeg_notice_label.setWordWrap(True)
         licenses_layout.addWidget(MainWindow.ffmpeg_notice_label)
 
+        # The text boxes scroll on their own; a smaller minimum lets the tab fit the
+        # 600 px minimum window height without clipping the notice below them.
+        for text_edit in (MainWindow.disclaimer_text_edit, MainWindow.font_license_text_edit,
+                          MainWindow.thirdparty_license_text_edit):
+            text_edit.setMinimumHeight(60)
         MainWindow.tabs.addTab(MainWindow.licenses_tab, MainWindow.tr("Licenses"))
 
 
