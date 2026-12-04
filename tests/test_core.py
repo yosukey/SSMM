@@ -427,7 +427,8 @@ def test_pinp_effects_run_after_scaling():
                   video_effects=["Chroma", "Blur", "Pixelate", "Circle"])
     filters = VideoProcessor._pinp_video_filters(slide, 320, 180)
     scale_at = next(i for i, f in enumerate(filters) if f.startswith("scale=320:180"))
-    assert filters[0].startswith("chromakey") and scale_at == 1
+    key_at = next(i for i, f in enumerate(filters) if f.startswith("chromakey"))
+    assert key_at < scale_at and not any(f.startswith(("boxblur", "scale=20:")) for f in filters[:key_at])
     assert all(filters.index(f) > scale_at for f in filters if f.startswith(("boxblur", "format=yuva420p")))
     assert not any("eval=frame" in f for f in filters)
 
@@ -911,3 +912,62 @@ def test_chroma_key_removes_common_green_screens(tmp_path, size, encode):
             # The spill limiter only caps green above both red and blue.
             expected = (color[0], min(color[1], max(color[0], color[2])), color[2])
             assert all(abs(a - e) <= 6 for a, e in zip((r, g, b), expected)), (color, (r, g, b))
+
+
+def _encode(tmp_path, name, image, args):
+    path = tmp_path / name
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(image), "-t", "0.2", "-r", "30", *args,
+                    str(path)], check=True)
+    return path
+
+
+def _near(actual, expected, tolerance=6):
+    return all(abs(a - e) <= tolerance for a, e in zip(actual, expected))
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_transparent_sd_pinp_keeps_its_alpha(tmp_path):
+    frame = Image.new("RGBA", (640, 360), (0, 0, 0, 0))
+    frame.paste((200, 30, 30, 255), (220, 130, 420, 230))
+    frame.save(tmp_path / "alpha.png")
+    video = _encode(tmp_path, "alpha.mov", tmp_path / "alpha.png", ["-c:v", "qtrle", "-pix_fmt", "argb"])
+    out, slide = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100)
+    assert slide.tech_info["pix_fmt"] == "argb"
+    pixel = _first_frame_rgb(out, 640, 360)
+    assert _near(pixel(40, 40), (255, 0, 255)), pixel(40, 40)   # the slide shows through
+    assert _near(pixel(320, 180), (200, 30, 30)), pixel(320, 180)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("effects, expected", [
+    ([], (0x00, 0xB1, 0x40)),
+    (["Sepia"], (148, 132, 103)),   # the sepia matrix applied to #00B140
+])
+@pytest.mark.parametrize("source", ["rgb_hd", "yuv601_sd"])
+def test_pinp_colors_are_right_for_rgb_and_sd_sources(tmp_path, source, effects, expected):
+    size = (1280, 720) if source == "rgb_hd" else (640, 360)
+    Image.new("RGB", size, (0x00, 0xB1, 0x40)).save(tmp_path / "c.png")
+    if source == "rgb_hd":
+        args = ["-c:v", "qtrle", "-pix_fmt", "rgb24"]
+        name = "c.mov"
+    else:
+        args = ["-vf", "scale=out_color_matrix=bt601:out_range=tv,format=yuv420p", "-colorspace", "smpte170m",
+                "-c:v", "libx264"]
+        name = "c.mp4"
+    video = _encode(tmp_path, name, tmp_path / "c.png", args)
+    out, _ = _render_pinp(tmp_path, video, "640x360", video_scale=100, video_effects=effects)
+    pixel = _first_frame_rgb(out, 640, 360)(320, 180)
+    assert _near(pixel, expected), pixel
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_chroma_key_on_rgb_source(tmp_path):
+    frame = Image.new("RGB", (1280, 720), (0x00, 0xB1, 0x40))
+    frame.paste((0xF1, 0xC2, 0x7D), (440, 260, 840, 460))
+    frame.save(tmp_path / "gs.png")
+    video = _encode(tmp_path, "gs.mov", tmp_path / "gs.png", ["-c:v", "qtrle", "-pix_fmt", "rgb24"])
+    out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100,
+                          video_effects=["Chroma"])
+    pixel = _first_frame_rgb(out, 640, 360)
+    assert _near(pixel(40, 40), (255, 0, 255)), pixel(40, 40)
+    assert _near(pixel(320, 180), (0xF1, 0xC2, 0x7D)), pixel(320, 180)

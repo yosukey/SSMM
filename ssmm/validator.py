@@ -1300,6 +1300,7 @@ class ProjectValidator:
                         'rotate': rotation,
                         'color_space': stream.get('color_space'),
                         'color_range': stream.get('color_range'),
+                        'pix_fmt': stream.get('pix_fmt'),
                     }
                     # How much later than the file's start the video begins (seconds).
                     video_start = parse_time(stream.get('start_time'))

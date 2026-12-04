@@ -23,7 +23,7 @@ from ssmm.utils import get_ffprobe_path
 from ssmm.ffmpeg_builder import FFmpegCommandBuilder
 from ssmm.media_utils import (find_project_pdf, pinp_geometry, quantize_duration,
                               rotation_filters, slide_timeline, source_color_matrix,
-                              chroma_key_filter)
+                              chroma_key_filter, has_alpha_pix_fmt, is_rgb_pix_fmt)
 from ssmm.slide_processor import SlideJob, SlideProcessorFactory
 from ssmm.watermark import render_watermark_overlay
 
@@ -249,11 +249,12 @@ class VideoProcessor(QObject):
     # Sources are converted to the BT.709 limited range the output is tagged with;
     # swscale would otherwise use BT.601.
     _RGB_TO_BT709 = "out_color_matrix=bt709:out_range=tv"
-    # Green spill suppression on a gbrap stream: G = min(G, max(R, B)). Skin tones,
-    # neutrals and blues are unchanged; only green that exceeds both R and B (the
-    # green screen showing through edge pixels) is pulled down. Built from plane
-    # shuffles and blend lighten/darken, which is much faster than geq. Plane 0 of
-    # gbrap is G, 1 is B and 2 is R.
+    # Green spill suppression on a gbrap stream: G = min(G, max(R, B)), applied to
+    # every pixel. Skin tones, neutrals, blues and teal are unchanged; any colour
+    # whose green exceeds both R and B loses that excess, which removes the green
+    # fringe in edge pixels but also turns green or yellow-green subjects toward
+    # neutral or olive. Built from plane shuffles and blend lighten/darken, which is
+    # much faster than geq. Plane 0 of gbrap is G, 1 is B and 2 is R.
     _GREEN_SPILL_LIMITER = (
         "split=3[spill_g][spill_r][spill_b];"
         "[spill_r]shuffleplanes=map0=2[spill_r0];"
@@ -772,31 +773,49 @@ class VideoProcessor(QObject):
         # PinP is visible from the first output frame without shifting A/V sync.
         # Rounding up shows each frame from the first output frame at or after its
         # timestamp, as overlay does for any other input.
+        if slide.tech_info.get('is_interlaced'):
+            filters.append("yadif")
         start_offset = slide.tech_info.get('start_offset') or 0
         if isinstance(start_offset, (int, float)) and start_offset > 0:
             filters.append(f"fps=fps={fps}:start_time=0:round=up")
-        if slide.tech_info.get('is_interlaced'):
-            filters.append("yadif")
         # The input is decoded with -noautorotate, so the rotation is applied once here.
         filters += rotation_filters(slide.tech_info.get('rotate'))
 
-        matrix = source_color_matrix(slide.tech_info)
+        # Everything below ends in limited-range BT.709 YUV, the format the slides use.
+        # Transparent sources (e.g. QuickTime Animation, PNG) keep their alpha.
+        pix_fmt = slide.tech_info.get('pix_fmt')
+        keep_alpha = has_alpha_pix_fmt(pix_fmt) or "Chroma" in effects
+        rgb, yuv = ("rgba", "yuva420p") if keep_alpha else ("rgb24", "yuv420p")
+        if is_rgb_pix_fmt(pix_fmt):
+            # RGB-coded video: convert it explicitly, since an automatic conversion
+            # would use BT.601.
+            matrix = 'bt709'
+            filters.append(f"scale={cls._RGB_TO_BT709},format={yuv}")
+        else:
+            matrix = source_color_matrix(slide.tech_info)
+
         if "Chroma" in effects:
-            # Key at source resolution, where the green edges are sharpest, then
-            # remove the green spill left in the edge pixels (in RGB) and convert to
-            # the BT.709 the slides use.
-            filters.append(chroma_key_filter(slide.tech_info))
+            # Key at source resolution, where the green edges are sharpest. The key is
+            # computed for limited range, so full-range video is converted first.
+            filters.append("scale=out_range=tv,format=yuva420p")
+            filters.append(chroma_key_filter(matrix))
+            # Remove the green spill in RGB, then convert to BT.709.
             filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=gbrap")
             filters.append(cls._GREEN_SPILL_LIMITER)
-            filters.append(f"scale={cls._RGB_TO_BT709},format=yuva420p,setsar=1")
+            filters.append(f"scale={cls._RGB_TO_BT709},format=yuva420p")
         elif matrix == 'bt709':
-            filters.append(f"scale={width}:{height},setsar=1")
+            filters.append(f"scale={width}:{height}:out_range=tv,format={yuv}")
         else:
-            # Other matrices (SD video is usually BT.601) are converted to the BT.709
-            # the slides use. The conversion goes through RGB: swscale's direct
-            # YUV-to-YUV matrix conversion is inexact for some scaling ratios.
-            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=rgb24,"
-                           f"scale={cls._RGB_TO_BT709},format=yuv420p,setsar=1")
+            # Other matrices (SD video is usually BT.601) are converted through RGB:
+            # swscale's direct YUV-to-YUV matrix conversion is inexact for some
+            # scaling ratios.
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
+                           f"scale={cls._RGB_TO_BT709},format={yuv}")
+        # Each branch above ends in an explicit YUV format: without it, format
+        # negotiation would let the scale convert straight to RGB for an RGB-only
+        # effect (Sepia) using BT.601. scale does not update the frame's color tags;
+        # the automatic YUV-to-RGB conversion for such effects reads them.
+        filters.append("setparams=colorspace=bt709:range=tv,setsar=1")
 
         if "HFlip" in effects: filters.append("hflip")
         if "VFlip" in effects: filters.append("vflip")

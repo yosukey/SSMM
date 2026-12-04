@@ -228,20 +228,33 @@ _MATRIX_COEFFICIENTS = {
 }
 
 
-def chroma_key_filter(tech_info: dict) -> str:
-    """The chromakey filter for a video, with the key given in the video's own YUV.
+def chroma_key_filter(matrix: str) -> str:
+    """The chromakey filter with the key given in limited-range YUV of ``matrix``.
 
-    chromakey would otherwise convert the RGB key with BT.601 limited range, which
-    misses the key on BT.709 or full-range video. Full-range chroma spans more
-    code values, so the thresholds are widened by the same factor.
+    chromakey would otherwise convert the RGB key with BT.601, which misses the
+    key on BT.709 video. The input must already be limited range.
     """
-    kr, kb = _MATRIX_COEFFICIENTS[source_color_matrix(tech_info)]
+    kr, kb = _MATRIX_COEFFICIENTS[matrix]
     r, g, b = (c / 255 for c in config.CHROMA_KEY_COLOR_RGB)
     y = kr * r + (1 - kr - kb) * g + kb * b
-    chroma_span = 255 if tech_info.get('color_range') == 'pc' else 224
-    u = 128 + chroma_span * (b - y) / (2 * (1 - kb))
-    v = 128 + chroma_span * (r - y) / (2 * (1 - kr))
+    u = 128 + 224 * (b - y) / (2 * (1 - kb))
+    v = 128 + 224 * (r - y) / (2 * (1 - kr))
     color = "0x80{:02X}{:02X}".format(*(max(0, min(255, round(c))) for c in (u, v)))
-    scale = chroma_span / 224
-    return (f"chromakey=color={color}:yuv=1:similarity={config.CHROMA_KEY_SIMILARITY * scale:.4f}:"
-            f"blend={config.CHROMA_KEY_BLEND * scale:.4f}")
+    return (f"chromakey=color={color}:yuv=1:similarity={config.CHROMA_KEY_SIMILARITY}:"
+            f"blend={config.CHROMA_KEY_BLEND}")
+
+
+_RGB_PIX_FMT_PREFIXES = ('rgb', 'bgr', 'argb', 'abgr', 'gbr', '0rgb', '0bgr', 'x2rgb', 'x2bgr', 'pal8')
+
+
+def is_rgb_pix_fmt(pix_fmt) -> bool:
+    """Whether frames of this FFmpeg pixel format are RGB rather than YUV/gray."""
+    return isinstance(pix_fmt, str) and pix_fmt.startswith(_RGB_PIX_FMT_PREFIXES)
+
+
+def has_alpha_pix_fmt(pix_fmt) -> bool:
+    """Whether this FFmpeg pixel format carries an alpha channel."""
+    if not isinstance(pix_fmt, str):
+        return False
+    return (pix_fmt.startswith(('yuva', 'gbrap', 'ya', 'argb', 'abgr', 'rgba', 'bgra'))
+            or pix_fmt == 'pal8')

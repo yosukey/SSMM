@@ -121,7 +121,8 @@ CBR_BUFSIZE_MULTIPLIER = 1.0
 # green #00B140 lit, bright or in shadow, and digital #00FF00). chromakey compares
 # chroma (U/V) only, so the key's brightness does not matter. Within SIMILARITY
 # the pixel is fully transparent; it fades back in over the next BLEND, so skin
-# tones, neutrals, teal and yellow-green stay opaque.
+# tones, neutrals, teal and yellow-green stay opaque. (The spill limiter applied
+# after the key still shifts yellow-green toward olive.)
 CHROMA_KEY_COLOR_RGB = (0x28, 0xE0, 0x38)
 CHROMA_KEY_SIMILARITY = 0.14
 CHROMA_KEY_BLEND = 0.03
