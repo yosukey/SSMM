@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from ssmm import config
+from ssmm.media_utils import quantize_duration
 from ssmm.models import ProjectParameters, Slide
 from ssmm.settings_manager import SettingsManager
 from ssmm.validator import ProjectValidator
@@ -721,3 +722,123 @@ def test_dmj_import_tolerates_odd_optional_fields(tmp_path):
     assert model.slides[0].filename == config.SILENT_MATERIAL_NAME
     assert model.slides[0].transition_to_next == "None"
     assert (model.project_folder / "deck.pdf").exists()
+
+
+def _render_pinp(tmp_path, video, resolution, page_color="red", fps=30, **slide_kwargs):
+    from types import SimpleNamespace
+    width, height = (int(v) for v in resolution.split("x"))
+    Image.new("RGB", (width, height), page_color).save(tmp_path / "page.png")
+    slide = Slide(filename=video.name, **slide_kwargs)
+    ProjectValidator().analyze_material(video, slide)
+    model = SimpleNamespace(parameters=ProjectParameters(resolution=resolution, fps=fps))
+    out = tmp_path / "seg.mov"
+    VideoProcessor()._overlay_video_on_image(model, tmp_path / "page.png", video, out, "libx264", slide)
+    return out, slide
+
+
+def _first_frame_rgb(path, width, height):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    assert len(raw) == width * height * 3
+    return lambda x, y: tuple(raw[(y * width + x) * 3:(y * width + x) * 3 + 3])
+
+
+def _is_green(rgb):
+    return rgb[1] > 100 and rgb[0] < 80
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_pinp_circle_stays_round_for_anamorphic_video(tmp_path):
+    # 160x120 stored pixels with a 4:3 SAR display as 16:9.
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=green:s=160x120:r=30:d=0.3",
+                    "-vf", "setsar=4/3", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)], check=True)
+    out, _ = _render_pinp(tmp_path, video, "320x180", video_scale=100, video_effects=["Circle"])
+    pixel = _first_frame_rgb(out, 320, 180)
+    span_x = sum(_is_green(pixel(x, 90)) for x in range(320))
+    span_y = sum(_is_green(pixel(160, y)) for y in range(180))
+    assert abs(span_x - span_y) <= 4 and span_y >= 170
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_pinp_with_late_start_time_is_shown_from_the_first_frame(tmp_path):
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=green:s=160x90:r=30:d=1",
+                    "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-output_ts_offset", "2", str(video)], check=True)
+    start = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0",
+                            str(video)], capture_output=True, text=True, check=True).stdout
+    assert float(start) >= 1.9
+    out, slide = _render_pinp(tmp_path, video, "160x90", video_scale=100)
+    assert slide.duration == pytest.approx(1.0, abs=0.1)
+    assert _is_green(_first_frame_rgb(out, 160, 90)(80, 45))
+    expected_frames = round(quantize_duration(slide.duration, 30) * 30)
+    assert int(_count_streams(out)["video"]["nb_read_packets"]) == expected_frames
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("effects", [
+    ["Pixelate"], ["Blur"], ["Grayscale"], ["Sepia"], ["Negative"], ["Chroma"], ["Vignette"], ["Circle"],
+    ["Chroma", "HFlip", "VFlip", "Blur", "Pixelate", "Circle"],
+])
+def test_pinp_effects_render_at_the_smallest_size(tmp_path, effects):
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1920x1080:r=30:d=0.2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)], check=True)
+    out, _ = _render_pinp(tmp_path, video, "426x240", video_scale=5, video_effects=effects)
+    assert int(_count_streams(out)["video"]["nb_read_packets"]) == 6
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_materials_without_usable_streams_fail_validation(tmp_path, monkeypatch):
+    from ssmm.models import ProjectModel, ValidationMessages
+    (tmp_path / "subs.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nhello\n", encoding="utf-8")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(tmp_path / "subs.srt"), "-c:s", "mov_text",
+                    str(tmp_path / "subs_only.mov")], check=True)
+    model = ProjectModel(project_folder=tmp_path, slides=[Slide(filename="subs_only.mov")])
+    messages = ValidationMessages()
+    validator = ProjectValidator()
+    validator._add_slide_information(model, messages)
+    assert messages.project_errors and model.slides[0].is_video is False
+
+    # A zero duration is rejected as well, whatever the streams are.
+    def zero_duration(path, slide):
+        slide.duration, slide.is_video, slide.audio_streams = 0.0, False, [{'codec': 'aac'}]
+    monkeypatch.setattr(validator, "analyze_material", zero_duration)
+    model.slides = [Slide(filename="subs_only.mov")]
+    messages = ValidationMessages()
+    validator._add_slide_information(model, messages)
+    assert len(messages.project_errors) == 1
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("late", ["video", "audio"])
+def test_pinp_keeps_av_sync_when_one_stream_starts_late(tmp_path, late):
+    # A white flash and a beep at 0.5 s of their own streams; one stream is muxed
+    # 0.3 s late, so its event belongs at 0.8 s and the other's stays at 0.5 s.
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "color=black:s=160x90:r=30:d=1.5,drawbox=c=white:t=fill:enable='between(t,0.5,0.6)'",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(tmp_path / "v.mp4")], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "aevalsrc='if(between(t,0.5,0.6),sin(2*PI*1000*t),0)':d=1.5", "-c:a", "aac",
+                    str(tmp_path / "a.m4a")], check=True)
+    video_args = ["-itsoffset", "0.3"] if late == "video" else []
+    audio_args = ["-itsoffset", "0.3"] if late == "audio" else []
+    material = tmp_path / "m.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *video_args, "-i", str(tmp_path / "v.mp4"),
+                    *audio_args, "-i", str(tmp_path / "a.m4a"), "-map", "0:v", "-map", "1:a", "-c", "copy",
+                    str(material)], check=True)
+    out, _ = _render_pinp(tmp_path, material, "160x90", page_color="red", video_scale=100)
+
+    luma = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-vf", "crop=2:2:80:45,format=gray",
+                           "-f", "rawvideo", "-"], capture_output=True, check=True).stdout[::4]
+    assert luma[0] < 40  # the PinP's first frame, not the red slide
+    flash_at = next(i for i, v in enumerate(luma) if v > 128) / 30
+
+    samples = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-map", "0:a", "-f", "s16le", "-ac", "1",
+                              "-ar", "48000", "-"], capture_output=True, check=True).stdout
+    import array
+    pcm = array.array("h", samples)
+    beep_at = next(i for i, v in enumerate(pcm) if abs(v) > 1000) / 48000
+    assert flash_at == pytest.approx(0.8 if late == "video" else 0.5, abs=0.04)
+    assert beep_at == pytest.approx(0.8 if late == "audio" else 0.5, abs=0.04)
