@@ -32,7 +32,7 @@ _FFMPEG_TO_DISPLAY = {kw: name for name, kw in config.TRANSITION_MAPPINGS.items(
 
 
 def _map_transition(dmj_transition) -> str:
-    if not dmj_transition or dmj_transition == "none":
+    if not isinstance(dmj_transition, str) or dmj_transition == "none":
         return "None"
     return _FFMPEG_TO_DISPLAY.get(dmj_transition, "None")
 
@@ -46,6 +46,12 @@ def _unique_folder(base: Path) -> Path:
         if not candidate.exists():
             return candidate
         n += 1
+
+
+def _extract_member(zf: zipfile.ZipFile, name: str, dest: Path):
+    """Stream one archive member to ``dest`` without holding it in memory."""
+    with zf.open(name) as src, open(dest, 'wb') as dst:
+        shutil.copyfileobj(src, dst, 1024 * 1024)
 
 
 def _check_archive_safety(zf: zipfile.ZipFile):
@@ -91,11 +97,15 @@ def import_project(dmj_path, extract_dir=None, log=None) -> ProjectModel:
                 )
             except (json.JSONDecodeError, UnicodeDecodeError) as e:
                 raise ValueError(f"The project metadata in '{dmj_path.name}' is corrupt: {e}")
+            if not isinstance(project_data, dict):
+                raise ValueError(f"The project metadata in '{dmj_path.name}' is corrupt (expected an object).")
 
             version = project_data.get("version", 1)
             _log(f"[INFO] DougaMeijin project version: {version}")
 
             pages = project_data.get("pages", [])
+            if not isinstance(pages, list):
+                raise ValueError("The DougaMeijin project's page list is malformed.")
             if not pages:
                 raise ValueError("The DougaMeijin project contains no pages.")
 
@@ -107,7 +117,7 @@ def import_project(dmj_path, extract_dir=None, log=None) -> ProjectModel:
                 if not isinstance(page, dict):
                     raise ValueError(f"Page {idx + 1} in the DougaMeijin project is malformed (expected an object).")
                 image_rel = page.get("image")
-                if not image_rel:
+                if not isinstance(image_rel, str) or not image_rel:
                     raise ValueError(f"Page {idx + 1} in the DougaMeijin project has no image reference.")
                 if image_rel not in names:
                     raise ValueError(
@@ -137,7 +147,7 @@ def import_project(dmj_path, extract_dir=None, log=None) -> ProjectModel:
                     image_rel = page["image"]
                     tmp_img = img_tmp / f"page_{idx:05d}{Path(image_rel).suffix or '.img'}"
                     try:
-                        tmp_img.write_bytes(zf.read(image_rel))
+                        _extract_member(zf, image_rel, tmp_img)
                     except Exception as e:
                         raise ValueError(
                             f"Failed to read image '{image_rel}' for page {idx + 1}: {e}"
@@ -150,11 +160,15 @@ def import_project(dmj_path, extract_dir=None, log=None) -> ProjectModel:
 
                     material_name = None
                     audio_rel = page.get("audio")
+                    if audio_rel is not None and not isinstance(audio_rel, str):
+                        _log(f"[WARNING] Page {idx + 1} has a malformed audio reference; "
+                             "the slide will be silent.")
+                        audio_rel = None
                     if audio_rel and audio_rel in names:
                         ext = Path(audio_rel).suffix.lower()
                         if ext == DMJ_AUDIO_FILE_EXTENSION:
                             material_name = f"[{idx + 1:03d}]{ext}"
-                            (dest_folder / material_name).write_bytes(zf.read(audio_rel))
+                            _extract_member(zf, audio_rel, dest_folder / material_name)
                         else:
                             _log(f"[WARNING] Page {idx + 1} audio '{audio_rel}' is not FLAC "
                                  f"({ext}); the slide will be silent.")
@@ -194,7 +208,7 @@ def import_project(dmj_path, extract_dir=None, log=None) -> ProjectModel:
 
         params = ProjectParameters()
         dmj_resolution = project_data.get("resolution")
-        if dmj_resolution in DMJ_RESOLUTION_MAP:
+        if isinstance(dmj_resolution, str) and dmj_resolution in DMJ_RESOLUTION_MAP:
             params.resolution = DMJ_RESOLUTION_MAP[dmj_resolution]
         elif dmj_resolution:
             _log(f"[WARNING] Unknown DougaMeijin resolution '{dmj_resolution}'; "
@@ -202,7 +216,7 @@ def import_project(dmj_path, extract_dir=None, log=None) -> ProjectModel:
 
         # Keep the frame rate only when it is one of SSMM's selectable options.
         fps = project_data.get("fps")
-        if isinstance(fps, int) and fps in config.FPS_OPTIONS:
+        if isinstance(fps, int) and not isinstance(fps, bool) and fps in config.FPS_OPTIONS:
             params.fps = fps
         elif fps:
             _log(f"[INFO] DougaMeijin frame rate ({fps} fps) is not an SSMM option; "

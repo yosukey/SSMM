@@ -13,6 +13,23 @@ class FFmpegInstaller(QThread):
     # which callers rely on for thread lifetime management.
     install_finished = Signal(bool, str)
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._lock = threading.Lock()
+        self._process: subprocess.Popen | None = None
+        self._canceled = False
+
+    def cancel(self):
+        """Kill the running package-manager process (callable from any thread)."""
+        with self._lock:
+            self._canceled = True
+            process = self._process
+        if process is not None and process.poll() is None:
+            try:
+                process.kill()
+            except OSError:
+                pass
+
     def _get_windows_winget_path(self) -> Path | None:
         winget_path_str = os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe')
         winget_path = Path(winget_path_str)
@@ -107,15 +124,19 @@ class FFmpegInstaller(QThread):
             self.install_finished.emit(False, self.tr("An error occurred: {0}").format(e))
 
     def _run_command(self, command):
-        process = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            creationflags=config.SUBPROCESS_CREATION_FLAGS
-        )
+        with self._lock:
+            if self._canceled:
+                raise RuntimeError(self.tr("The installation was canceled."))
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                creationflags=config.SUBPROCESS_CREATION_FLAGS
+            )
+            self._process = process
 
         # Watchdog: an installer that hangs (e.g. waiting on unexpected input) would
         # otherwise block the readline loop forever behind the modal dialog. Killing it
@@ -139,6 +160,8 @@ class FFmpegInstaller(QThread):
             process.wait()
         finally:
             watchdog.cancel()
+            with self._lock:
+                self._process = None
 
         if timed_out.is_set():
             raise subprocess.TimeoutExpired(command, config.FFMPEG_INSTALL_TIMEOUT_S)

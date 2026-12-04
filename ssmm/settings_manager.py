@@ -139,9 +139,6 @@ class SettingsManager(QObject):
         cached_pdf_hash = validation_info.get("pdf_file_hash")
         if not isinstance(cached_pdf_hash, str):
             cached_pdf_hash = None
-        if cached_pdf_hash:
-            self.main_window.validator.validated_pdf_hash = cached_pdf_hash
-            self.log_message.emit(f"[INFO] Loaded cached PDF hash: {cached_pdf_hash[:10]}...", 'app')
 
         loaded_params_dict = section("parameters", dict)
 
@@ -190,7 +187,11 @@ class SettingsManager(QObject):
 
         output_path_str = paths.get("output_folder")
         if isinstance(output_path_str, str) and output_path_str and Path(output_path_str).is_dir():
-            project_model.output_folder = Path(output_path_str)
+            if Path(output_path_str).resolve() == project_dir.resolve():
+                self.log_message.emit("[WARNING] The saved output folder is the project folder itself; "
+                                      "please select a different output folder.", 'app')
+            else:
+                project_model.output_folder = Path(output_path_str)
 
         project_model.parameters = ProjectParameters()
         for key, value in loaded_params_dict.items():
@@ -245,7 +246,7 @@ class SettingsManager(QObject):
             
             # Invalid cached values are dropped; they are recomputed from the PDF.
             p_hash = slide_settings.get("p_hash")
-            slide.p_hash = p_hash if isinstance(p_hash, str) and re.fullmatch(r"[0-9a-fA-F]+", p_hash) else None
+            slide.p_hash = p_hash if isinstance(p_hash, str) and re.fullmatch(config.P_HASH_PATTERN, p_hash) else None
             thumbnail = slide_settings.get("thumbnail_b64")
             slide.thumbnail_b64 = thumbnail if isinstance(thumbnail, str) and thumbnail else None
 
@@ -261,6 +262,12 @@ class SettingsManager(QObject):
                 except (TypeError, ValueError):
                     slide.video_scale = config.DEFAULT_VIDEO_SCALE
                 slide.video_effects = normalize_video_effects(slide_settings.get("video_effects", []))
+
+        # Set only once the load has succeeded; a failed load must not leave this
+        # file's hash attached to the project that stays open.
+        if cached_pdf_hash:
+            self.main_window.validator.validated_pdf_hash = cached_pdf_hash
+            self.log_message.emit(f"[INFO] Loaded cached PDF hash: {cached_pdf_hash[:10]}...", 'app')
 
         self.log_message.emit("[SUCCESS] Successfully loaded project settings.", 'app')
         return project_model

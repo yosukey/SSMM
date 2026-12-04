@@ -499,6 +499,8 @@ class ProjectValidator:
             for name in unreadable:
                 messages.add_project_warning(QCoreApplication.translate("ProjectValidator", "Could not create a hash for file {0}; it may be unreadable.").format(html.escape(name)))
 
+        self._validate_output_folder(project_model, messages)
+
         if self._is_canceled: return messages, page_count, file_hashes_snapshot
 
         if not messages.has_errors():
@@ -546,6 +548,14 @@ class ProjectValidator:
 
         return options
 
+    def _validate_output_folder(self, project_model: ProjectModel, messages: ValidationMessages):
+        output_folder, project_folder = project_model.output_folder, project_model.project_folder
+        if output_folder and project_folder and output_folder.resolve() == project_folder.resolve():
+            messages.add_project_error(QCoreApplication.translate("ProjectValidator",
+                "The output folder is the same as the project folder.<br><br>"
+                "<b>[Action]</b><br>"
+                "Select a different output folder in Step 2, so the rendered video and temporary files do not mix with the source materials."))
+
     def _validate_output_filename(self, project_model: ProjectModel, messages: ValidationMessages):
         params = project_model.parameters
         effective_filename = params.filename_input.strip()
@@ -581,7 +591,7 @@ class ProjectValidator:
                     "Operating systems do not allow the characters '{1}' in filenames.<br><br>"
                     "<b>[Action]</b><br>"
                     "Please remove the '{2}' character from the 'Filename' input box."
-                ).format(char, config.FILENAME_ILLEGAL_CHARS, char)
+                ).format(html.escape(char), html.escape(config.FILENAME_ILLEGAL_CHARS), html.escape(char))
                 messages.add_project_error(msg)
                 return
         
@@ -600,7 +610,7 @@ class ProjectValidator:
                 "The filename '{0}' is a reserved system name.<br><br>"
                 "<b>[Action]</b><br>"
                 "Please choose a different name in the 'Filename' input box."
-            ).format(filename_base)
+            ).format(html.escape(filename_base))
             messages.add_project_error(msg)
             return
 
@@ -745,6 +755,8 @@ class ProjectValidator:
                 messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Could not determine the duration of '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
             elif slide.is_video and display_aspect_ratio(slide.tech_info) is None:
                 messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Could not determine the frame size of video '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
+            elif not slide.is_video and not slide.audio_streams:
+                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "'{0}' contains neither a video nor an audio stream.").format(html.escape(slide.filename)))
         
         if project_model.project_folder:
             for material_name in sorted(project_model.available_materials):
@@ -767,15 +779,16 @@ class ProjectValidator:
                     tech_info_html = []
                     
                     if material_name in used_materials:
-                        status_html = "<span class='status used'>✔ IN USE</span>"
+                        status_html = "<span class='status used'>✔ {0}</span>".format(QCoreApplication.translate("ProjectValidator", "IN USE"))
                     else:
-                        status_html = "<span class='status unused'>UNUSED</span>"
+                        status_html = "<span class='status unused'>{0}</span>".format(QCoreApplication.translate("ProjectValidator", "UNUSED"))
 
                     # Lead with the filename so the list reads as a list of files;
                     # the in-use/unused badge is a right-aligned attribute of each row.
                     # QTextEdit ignores flexbox/auto-margins, so the split alignment
                     # is done with a full-width table (align='right' on the status cell).
-                    type_label = 'Audio' if not is_video else 'PinP Video'
+                    type_label = (QCoreApplication.translate("ProjectValidator", "PinP Video") if is_video
+                                  else QCoreApplication.translate("ProjectValidator", "Audio"))
                     name_html = f"<b>{html.escape(material_name)}</b> ({type_label})"
                     header = (
                         "<table class='file-title-table' width='100%'><tr>"

@@ -6,6 +6,8 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from PySide6.QtCore import QCoreApplication
+
 from ssmm import config
 
 
@@ -141,17 +143,20 @@ class ValidationMessages:
     
     def assemble_html(self, theme: str = "dark", include_verdict: bool = True) -> str:
         body_content = []
+        error_label = QCoreApplication.translate("ValidationMessages", "Error:")
+        warning_label = QCoreApplication.translate("ValidationMessages", "Warning:")
+        notice_label = QCoreApplication.translate("ValidationMessages", "Notice:")
         
         has_project_messages = self.project_errors or self.project_warnings or self.project_notices
         
         if has_project_messages:
-            body_content.append("<h2>Project Status</h2>")
+            body_content.append("<h2>{0}</h2>".format(QCoreApplication.translate("ValidationMessages", "Project Status")))
             if self.project_errors:
-                body_content.extend(f"<p><span class='label error'>Error:</span> {e}</p>" for e in self.project_errors)
+                body_content.extend(f"<p><span class='label error'>{error_label}</span> {e}</p>" for e in self.project_errors)
             if self.project_warnings:
-                body_content.extend(f"<p><span class='label warning'>Warning:</span> {w}</p>" for w in self.project_warnings)
+                body_content.extend(f"<p><span class='label warning'>{warning_label}</span> {w}</p>" for w in self.project_warnings)
             if self.project_notices:
-                body_content.extend(f"<p><span class='label notice'>Notice:</span> {n}</p>" for n in self.project_notices)
+                body_content.extend(f"<p><span class='label notice'>{notice_label}</span> {n}</p>" for n in self.project_notices)
         
         if self.project_info:
             if has_project_messages:
@@ -162,14 +167,14 @@ class ValidationMessages:
         if self.encoder_info:
             if has_project_messages or self.project_info:
                 body_content.append('<hr class="section-divider">')
-            body_content.append("<h2>FFmpeg & Encoder Status</h2>")
+            body_content.append("<h2>{0}</h2>".format(html.escape(QCoreApplication.translate("ValidationMessages", "FFmpeg & Encoder Status"))))
             for info in self.encoder_info:
                  body_content.append(f'<div class="info-box">{info}</div>')
 
         if self.file_messages:
             if has_project_messages or self.project_info or self.encoder_info:
                  body_content.append('<hr class="section-divider">')
-            body_content.append("<h2>Media File Analysis</h2>")
+            body_content.append("<h2>{0}</h2>".format(QCoreApplication.translate("ValidationMessages", "Media File Analysis")))
             
             for filename in self.file_order:
                 messages = self.file_messages[filename]
@@ -184,9 +189,9 @@ class ValidationMessages:
                         body_content.append(f"<p>{line}</p>")
 
                     for warning in messages.get("warnings", []):
-                        body_content.append(f"<p><span class='label warning'>Warning:</span> {warning}</p>")
+                        body_content.append(f"<p><span class='label warning'>{warning_label}</span> {warning}</p>")
                     for notice in messages.get("notices", []):
-                        body_content.append(f"<p><span class='label notice'>Notice:</span> {notice}</p>")
+                        body_content.append(f"<p><span class='label notice'>{notice_label}</span> {notice}</p>")
                     body_content.append('</div>')
                 else:
                     # No tech info was collected (e.g. an unreadable file). Still render
@@ -198,9 +203,9 @@ class ValidationMessages:
                     if file_warnings or file_notices:
                         body_content.append('<div class="tech-info">')
                         for warning in file_warnings:
-                            body_content.append(f"<p><span class='label warning'>Warning:</span> {warning}</p>")
+                            body_content.append(f"<p><span class='label warning'>{warning_label}</span> {warning}</p>")
                         for notice in file_notices:
-                            body_content.append(f"<p><span class='label notice'>Notice:</span> {notice}</p>")
+                            body_content.append(f"<p><span class='label notice'>{notice_label}</span> {notice}</p>")
                         body_content.append('</div>')
 
                 if messages.get("usages"):
@@ -209,14 +214,16 @@ class ValidationMessages:
                         slide = usage["slide"]
                         pinp_geometry = usage["pinp_geometry"]
                         
-                        text_summary = f"<p>PinP size will be {pinp_geometry['width']}x{pinp_geometry['height']}px at '{html.escape(str(slide.video_position))}'.</p>"
+                        text_summary = "<p>{0}</p>".format(QCoreApplication.translate(
+                            "ValidationMessages", "PinP size will be {0}x{1}px at '{2}'.").format(
+                            pinp_geometry['width'], pinp_geometry['height'], html.escape(str(slide.video_position))))
                         visual_summary_html = f'<div class="pinp-preview"><img src="data:image/png;base64,{usage["preview_base64"]}" /></div>' if usage["preview_base64"] else ""
                         
                         body_content.append('<div class="usage-item">')
                         body_content.append('<div class="usage-details">')
-                        body_content.append(f"<p><span class='label'><b>Slide {usage['slide_index'] + 1}:</b></span></p>")
+                        body_content.append("<p><span class='label'><b>{0}</b></span></p>".format(QCoreApplication.translate("ValidationMessages", "Slide {0}:").format(usage['slide_index'] + 1)))
                         for warning in usage["warnings"]:
-                            body_content.append(f"<p><span class='label warning'>Warning:</span> {warning}</p>")
+                            body_content.append(f"<p><span class='label warning'>{warning_label}</span> {warning}</p>")
                         body_content.append(text_summary)
                         body_content.append('</div>')
                         body_content.append(f'<div class="usage-preview">{visual_summary_html}</div>')
@@ -226,7 +233,7 @@ class ValidationMessages:
                 body_content.append('</div>')
 
         if not body_content:
-            body_content.append("<p class='empty-note'>No detailed messages to report.</p>")
+            body_content.append("<p class='empty-note'>{0}</p>".format(QCoreApplication.translate("ValidationMessages", "No detailed messages to report.")))
 
         # The verdict banner summarizes an actual validation run. When this report
         # is rendered as a pre-validation preview (e.g. the startup encoder matrix),
@@ -245,15 +252,18 @@ class ValidationMessages:
                     warning_count += len(usage.get("warnings", []))
 
             if error_count:
-                verdict_class, headline = "err", "Validation failed"
-                sub = f"{error_count} issue(s) must be resolved before the video can be created."
+                verdict_class, headline = "err", QCoreApplication.translate("ValidationMessages", "Validation failed")
+                sub = QCoreApplication.translate("ValidationMessages", "{0} issue(s) must be resolved before the video can be created.").format(error_count)
             elif warning_count:
-                verdict_class, headline = "warn", "Completed with warnings"
-                sub = "The video can still be created — please review the notes below first."
+                verdict_class, headline = "warn", QCoreApplication.translate("ValidationMessages", "Completed with warnings")
+                sub = QCoreApplication.translate("ValidationMessages", "The video can still be created — please review the notes below first.")
             else:
-                verdict_class, headline = "ok", "Validation passed"
-                sub = "All checks passed. You are ready to create the video."
+                verdict_class, headline = "ok", QCoreApplication.translate("ValidationMessages", "Validation passed")
+                sub = QCoreApplication.translate("ValidationMessages", "All checks passed. You are ready to create the video.")
 
+            errors_label = QCoreApplication.translate("ValidationMessages", "Errors: {0}").format(error_count)
+            warnings_label = QCoreApplication.translate("ValidationMessages", "Warnings: {0}").format(warning_count)
+            notices_label = QCoreApplication.translate("ValidationMessages", "Notices: {0}").format(notice_count)
             banner = (
                 f'<div class="summary {verdict_class}">'
                 f'<div class="headline">{headline}</div>'
@@ -261,11 +271,11 @@ class ValidationMessages:
                 # QTextEdit ignores inline margins, so separate the counts with
                 # explicit non-breaking spaces rather than relying on margin-right.
                 f'<div class="counts">'
-                f'<span class="count err">Errors: {error_count}</span>'
+                f'<span class="count err">{errors_label}</span>'
                 f'&nbsp;&nbsp;&nbsp;&nbsp;'
-                f'<span class="count warn">Warnings: {warning_count}</span>'
+                f'<span class="count warn">{warnings_label}</span>'
                 f'&nbsp;&nbsp;&nbsp;&nbsp;'
-                f'<span class="count note">Notices: {notice_count}</span>'
+                f'<span class="count note">{notices_label}</span>'
                 f'</div></div>'
             )
             body_content.insert(0, banner)
