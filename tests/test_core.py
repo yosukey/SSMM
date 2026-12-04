@@ -603,3 +603,121 @@ def test_signal_emit_keeps_bool_refcount(qapp):
         emitter.fired.emit("x")
     gc.collect()
     assert sys.getrefcount(True) >= before - 5
+
+
+# --- review follow-ups -------------------------------------------------------
+
+def test_cbr_pins_the_rate_and_videotoolbox_quality_stays_in_range():
+    vp = VideoProcessor()
+    cbr = ProjectParameters(codec="H.264/MPEG-4 AVC", encoding_mode="CBR", encoding_value=4000)
+    opts = vp._get_video_encoding_options(cbr)
+    assert opts[opts.index('-b:v') + 1] == '4000k'
+    assert opts[opts.index('-minrate') + 1] == '4000k'
+    assert opts[opts.index('-maxrate') + 1] == '4000k'
+    assert '-bufsize' in opts
+
+    nvenc = ProjectParameters(codec="H.264/MPEG-4 AVC", hardware_encoding="NVIDIA", encoding_mode="CBR",
+                              encoding_value=4000)
+    opts = vp._get_video_encoding_options(nvenc)
+    assert opts[opts.index('-rc') + 1] == 'cbr'
+
+    worst = config.ENCODING_CRF_RANGE[1]
+    vt = ProjectParameters(codec="H.264/MPEG-4 AVC", hardware_encoding="videotoolbox", encoding_mode="QUALITY",
+                           encoding_value=worst)
+    opts = vp._get_video_encoding_options(vt)
+    assert int(opts[opts.index('-q:v') + 1]) >= 1
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_slide_background_is_converted_with_bt709(tmp_path):
+    Image.new("RGB", (64, 64), (255, 0, 0)).save(tmp_path / "red.png")
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(tmp_path / "red.png"),
+                          "-vf", VideoProcessor._slide_background_filter(64, 64),
+                          "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"],
+                         check=True, capture_output=True).stdout
+    y, u, v = raw[0], raw[64 * 64], raw[64 * 64 + 32 * 32]
+    # BT.709 limited range red is (63, 102, 240); BT.601 would give (81, 90, 240).
+    assert abs(y - 63) <= 2 and abs(u - 102) <= 2 and abs(v - 240) <= 2
+
+
+def test_watermark_opacity_and_tiny_frames(qapp):
+    from ssmm.watermark import render_watermark_overlay
+    params = ProjectParameters(add_watermark=True, watermark_text="SAMPLE", watermark_opacity=50,
+                               watermark_fontsize=20, watermark_color="white", watermark_rotation="None",
+                               watermark_tile=False)
+    overlay = render_watermark_overlay(params, 640, 360)
+    alphas = overlay.getchannel("A").getextrema()
+    assert alphas[1] == 127  # 50 % opacity, not squared to 25 %
+    for rotation, tile in (("None", True), ("45", True), ("45", False)):
+        params.watermark_rotation, params.watermark_tile, params.watermark_fontsize = rotation, tile, 1
+        overlay = render_watermark_overlay(params, 80, 45)
+        assert overlay.size == (80, 45)
+
+
+def test_output_folder_equal_to_project_folder_is_rejected(tmp_path):
+    from ssmm.models import ProjectModel, ValidationMessages
+    model = ProjectModel(project_folder=tmp_path, output_folder=tmp_path / ".")
+    messages = ValidationMessages()
+    ProjectValidator()._validate_output_folder(model, messages)
+    assert messages.project_errors
+    model.output_folder = tmp_path / "out"
+    messages = ValidationMessages()
+    ProjectValidator()._validate_output_folder(model, messages)
+    assert not messages.project_errors
+
+
+def test_settings_drop_malformed_p_hash(tmp_path, qapp):
+    from types import SimpleNamespace
+    _make_pdf(tmp_path / "deck.pdf", pages=2)
+    (tmp_path / "settings.toml").write_text(
+        'slides = [ { p_hash = "abc" }, { p_hash = "0123456789abcdef" } ]\n'
+        '[paths]\nproject_folder_is_self = true\n', encoding="utf-8")
+    manager = SettingsManager(main_window=SimpleNamespace(validator=ProjectValidator(), __version__="t"))
+    model = manager.load_from_file(tmp_path / "settings.toml")
+    assert model.slides[0].p_hash is None
+    assert model.slides[1].p_hash == "0123456789abcdef"
+
+
+def test_remove_recent_project(tmp_path, qapp, monkeypatch):
+    from ssmm import app_settings
+    monkeypatch.setattr(app_settings, "_settings_path", lambda: str(tmp_path / "settings.ini"))
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    app_settings.add_recent_project(str(a))
+    app_settings.add_recent_project(str(b))
+    app_settings.remove_recent_project(str(a))
+    assert app_settings.get_recent_projects() == [str(b)]
+
+
+@pytest.mark.parametrize("project_json", [
+    '[]',
+    '{"pages": {"image": "p.png"}}',
+    '{"pages": [{"image": ["p.png"]}]}',
+])
+def test_dmj_import_rejects_malformed_metadata(tmp_path, project_json):
+    import zipfile
+    from ssmm.dougameijin_importer import import_project
+    dmj = tmp_path / "deck.dmj"
+    with zipfile.ZipFile(dmj, "w") as zf:
+        zf.writestr("project.json", project_json)
+    with pytest.raises(ValueError):
+        import_project(dmj)
+    assert not (tmp_path / "deck").exists()
+
+
+def test_dmj_import_tolerates_odd_optional_fields(tmp_path):
+    import io
+    import zipfile
+    from ssmm.dougameijin_importer import import_project
+    png = io.BytesIO()
+    Image.new("RGB", (32, 18), "white").save(png, "PNG")
+    dmj = tmp_path / "deck.dmj"
+    with zipfile.ZipFile(dmj, "w") as zf:
+        zf.writestr("project.json", '{"pages": [{"image": "p.png", "audio": 5}], '
+                                    '"resolution": ["1080p"], "fps": [30], "transition": {"x": 1}}')
+        zf.writestr("p.png", png.getvalue())
+    model = import_project(dmj)
+    assert model.slides[0].filename == config.SILENT_MATERIAL_NAME
+    assert model.slides[0].transition_to_next == "None"
+    assert (model.project_folder / "deck.pdf").exists()
