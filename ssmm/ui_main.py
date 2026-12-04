@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
                                QSizePolicy, QFormLayout, QLineEdit, QProgressBar,
                                QTabWidget, QWidget, QTableWidget, QSpacerItem,
                                QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame,
-                               QScrollArea, QApplication)
+                               QScrollArea)
 from PySide6.QtCore import QEvent, Qt, Signal, QSize
 from PySide6.QtGui import QPainter, QPalette
 
@@ -183,18 +183,20 @@ def step_header_row(badge: QLabel, title_label: QLabel, trailing: QWidget | None
 class VerticalScrollArea(QScrollArea):
     """Scrolls vertically only and keeps its content at the content's preferred width.
 
-    A control inside it that gets the keyboard focus is scrolled into view, also when
-    the focus comes from outside the area.
+    A control inside it that gets the focus from the keyboard (Tab, Shift+Tab or a
+    shortcut) is scrolled into view, also when the focus comes from outside the area.
+    Focus from a mouse click, or returning from a menu or dialog, does not scroll:
+    that would move a control away from under the pointer.
     """
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        QApplication.instance().focusChanged.connect(self._show_focused)
+    _KEYBOARD_FOCUS_REASONS = (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
 
-    def _show_focused(self, _old, new):
-        widget = self.widget()
-        if new is not None and widget is not None and widget.isAncestorOf(new):
-            self.ensureWidgetVisible(new)
+    def setWidget(self, widget):
+        super().setWidget(widget)
+        # The content is built before it is set, so its controls are all known here.
+        for child in widget.findChildren(QWidget):
+            if child.focusPolicy() != Qt.NoFocus:
+                child.installEventFilter(self)
 
     def _content_width(self) -> int:
         widget = self.widget()
@@ -224,6 +226,10 @@ class VerticalScrollArea(QScrollArea):
         elif event.type() == QEvent.Wheel and watched in getattr(self, "_wheel_passthrough", ()):
             self.wheelEvent(event)
             return True
+        elif event.type() == QEvent.FocusIn and event.reason() in self._KEYBOARD_FOCUS_REASONS:
+            widget = self.widget()
+            if widget is not None and widget.isAncestorOf(watched):
+                self.ensureWidgetVisible(watched)
         return super().eventFilter(watched, event)
 
 

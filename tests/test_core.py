@@ -1050,6 +1050,7 @@ def test_install_dialog_ignores_escape_while_running(qapp):
 
 def test_step_column_scrolls_to_focus_coming_from_outside(qapp):
     from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
     from ssmm.ui_main import VerticalScrollArea
     window = QWidget()
@@ -1069,9 +1070,17 @@ def test_step_column_scrolls_to_focus_coming_from_outside(qapp):
     window.resize(400, 200)
     window.show()
     window.activateWindow()
+    assert QTest.qWaitForWindowActive(window)
     outside.setFocus()
-    edits[-1].setFocus()
+    QTest.keyClick(outside, Qt.Key_Backtab)
     qapp.processEvents()
+    assert qapp.focusWidget() is edits[-1]
     top = edits[-1].mapTo(area.viewport(), edits[-1].rect().topLeft()).y()
     assert 0 <= top and top + edits[-1].height() <= area.viewport().height()
+
+    # A click must not scroll, or the control would move away from the pointer.
+    area.verticalScrollBar().setValue(0)
+    edits[-2].setFocus(Qt.MouseFocusReason)
+    qapp.processEvents()
+    assert area.verticalScrollBar().value() == 0
     window.deleteLater()
