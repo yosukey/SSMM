@@ -1048,6 +1048,7 @@ class MainWindow(QWidget):
         self.installer_thread = FFmpegInstaller()
         self.installer_thread.log_message.connect(self.update_install_progress)
         self.installer_thread.install_finished.connect(self.on_ffmpeg_install_finished)
+        self.progress_dialog.cancel_requested.connect(self.installer_thread.cancel)
         self.installer_thread.start()
         
     def update_install_progress(self, message):
@@ -1071,7 +1072,9 @@ class MainWindow(QWidget):
                 QMessageBox.warning(self, self.tr("Action Required"), self.tr("The installation process finished, but the tools could not be detected in the system's PATH.\n\nPlease restart the application for the changes to take effect."))
                 self.state_machine.transition_to(AppState.ERROR)
             else:
-                QMessageBox.critical(self, self.tr("Failed"), message)
+                # A cancel by the user needs no error report.
+                if not (self.installer_thread and self.installer_thread.canceled):
+                    QMessageBox.critical(self, self.tr("Failed"), message)
                 self.state_machine.transition_to(AppState.ERROR)
 
             if self.ffmpeg_installed:

@@ -19,6 +19,10 @@ class FFmpegInstaller(QThread):
         self._process: subprocess.Popen | None = None
         self._canceled = False
 
+    @property
+    def canceled(self) -> bool:
+        return self._canceled
+
     def cancel(self):
         """Kill the running package-manager process (callable from any thread)."""
         with self._lock:
@@ -163,6 +167,8 @@ class FFmpegInstaller(QThread):
             with self._lock:
                 self._process = None
 
+        if self._canceled:
+            raise RuntimeError(self.tr("The installation was canceled."))
         if timed_out.is_set():
             raise subprocess.TimeoutExpired(command, config.FFMPEG_INSTALL_TIMEOUT_S)
         if process.returncode != 0:

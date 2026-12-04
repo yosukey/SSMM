@@ -193,6 +193,8 @@ class VerticalScrollArea(QScrollArea):
 
     def setWidget(self, widget):
         super().setWidget(widget)
+        if widget is None:
+            return
         # The content is built before it is set, so its controls are all known here.
         for child in widget.findChildren(QWidget):
             if child.focusPolicy() != Qt.NoFocus:

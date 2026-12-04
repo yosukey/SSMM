@@ -28,6 +28,12 @@ COL_SOURCE_THUMB = 2
 COL_SOURCE_INFO = 3
 
 class InstallProgressDialog(QDialog):
+    """Shows the installer's output. While it runs, closing the dialog (Cancel,
+    Escape or the window's close button) asks for the install to be canceled; the
+    dialog closes once the installer has stopped."""
+
+    cancel_requested = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(self.tr("Installing FFmpeg..."))
@@ -37,9 +43,12 @@ class InstallProgressDialog(QDialog):
         self.status_label = QLabel(self.tr("Starting installation..."))
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
-        
+        self.cancel_button = QPushButton(self.tr("Cancel"))
+        self.cancel_button.clicked.connect(self._request_cancel)
+
         self.layout.addWidget(self.status_label)
         self.layout.addWidget(self.log_view)
+        self.layout.addWidget(self.cancel_button, 0, Qt.AlignRight)
         
         self.setModal(True)
         self._is_running = True
@@ -48,15 +57,23 @@ class InstallProgressDialog(QDialog):
         self.log_view.appendPlainText(text)
         self.log_view.moveCursor(QTextCursor.End)
 
+    def _request_cancel(self):
+        if self.cancel_button.isEnabled():
+            self.cancel_button.setEnabled(False)
+            self.status_label.setText(self.tr("Canceling the installation..."))
+            self.cancel_requested.emit()
+
     def closeEvent(self, event):
         if self._is_running:
             event.ignore()
+            self._request_cancel()
         else:
             super().closeEvent(event)
 
     def reject(self):
-        # Escape must not hide the dialog while the install runs.
-        if not self._is_running:
+        if self._is_running:
+            self._request_cancel()
+        else:
             super().reject()
 
 class SelectSlideDialog(QDialog):
@@ -550,7 +567,9 @@ class EditSlidesDialog(QDialog):
         self._update_effects_button_label()
 
     def _update_effects_button_label(self):
-        if self.selected_effects:
+        # Effects are applied only while the box is ticked.
+        effects_checkbox, _ = self.widgets["video_effects"]
+        if self.selected_effects and effects_checkbox.isChecked():
             self.effects_button.setText(self.tr("Edit... ({0} selected)").format(len(self.selected_effects)))
         else:
             self.effects_button.setText(self.tr("Edit... (None)"))

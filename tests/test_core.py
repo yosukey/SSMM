@@ -1,4 +1,5 @@
 import shutil
+import sys
 import subprocess
 from pathlib import Path
 
@@ -1034,14 +1035,19 @@ def test_chroma_key_survives_other_effects(tmp_path, effect):
     assert _near(pixel(320, 180), (255, 0, 255)), pixel(320, 180)
 
 
-def test_install_dialog_ignores_escape_while_running(qapp):
+def test_install_dialog_cancels_instead_of_hiding_while_running(qapp):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from ssmm.ui_dialogs import InstallProgressDialog
     dialog = InstallProgressDialog()
+    requests = []
+    dialog.cancel_requested.connect(lambda: requests.append(True))
     dialog.show()
     QTest.keyClick(dialog, Qt.Key_Escape)
-    assert dialog.isVisible()
+    assert dialog.isVisible() and requests == [True]
+    dialog.close()
+    dialog.cancel_button.click()
+    assert dialog.isVisible() and requests == [True]   # asked once
     dialog._is_running = False
     QTest.keyClick(dialog, Qt.Key_Escape)
     assert not dialog.isVisible()
@@ -1102,3 +1108,51 @@ def test_negative_stays_within_the_limited_range(tmp_path, args, name):
     assert _near(pixel(320, 60), (0, 0, 0), 3), pixel(320, 60)
     assert _near(pixel(320, 180), (127, 127, 127), 4), pixel(320, 180)
     assert _near(pixel(320, 300), (255, 255, 255), 3), pixel(320, 300)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the package manager")
+def test_canceled_install_stops_and_reports_it(qapp, tmp_path, monkeypatch):
+    import time
+    import types
+    import ssmm.ffmpeg_installer as installer_module
+    fake = tmp_path / "brew"
+    fake.write_text("#!/bin/sh\necho installing\nexec sleep 30\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(installer_module, "platform", types.SimpleNamespace(system=lambda: "Darwin"))
+    monkeypatch.setattr(installer_module.FFmpegInstaller, "_get_tool_executable_path", lambda self, name: str(fake))
+    installer = installer_module.FFmpegInstaller()
+    results = []
+    installer.install_finished.connect(lambda ok, message: results.append((ok, message)))
+    installer.start()
+    deadline = time.monotonic() + 5
+    while installer._process is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    start = time.monotonic()
+    installer.cancel()
+    assert installer.wait(5000)
+    qapp.processEvents()
+    assert time.monotonic() - start < 3
+    assert installer.canceled
+    assert results and results[0][0] is False and "canceled" in results[0][1]
+
+
+def test_effects_button_label_follows_the_checkbox(qapp, monkeypatch):
+    from ssmm.ui_dialogs import EditSlidesDialog
+    dialog = EditSlidesDialog([{"number": 1, "type": "movie"}], True, False, False)
+    answers = iter([True, False])
+
+    def fake_dialog():
+        accepted = next(answers)
+        if accepted:
+            dialog.selected_effects = ["Sepia"]
+            dialog._update_effects_button_label()
+        return accepted
+    monkeypatch.setattr(dialog, "_open_effects_dialog", fake_dialog)
+    checkbox, button = dialog.widgets["video_effects"]
+    checkbox.setChecked(True)
+    assert "1" in button.text()
+    checkbox.setChecked(False)
+    checkbox.setChecked(True)        # the effects dialog is canceled this time
+    assert not checkbox.isChecked()
+    assert dialog.get_changes() == {}
+    assert "1" not in button.text()
