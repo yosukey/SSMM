@@ -269,6 +269,12 @@ class VideoProcessor(QObject):
         return (f"scale={width}:{height}:force_original_aspect_ratio=decrease:{cls._RGB_TO_BT709},"
                 f"format=yuv420p,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1")
 
+    # Tags every encoded frame as limited-range BT.709. Recent FFmpeg takes the
+    # stream's colour tags from the frames (ignoring -color_primaries/-color_trc),
+    # and the MPEG-4 Part 2 bitstream carries none, so the container tags would
+    # otherwise be missing and players would fall back to BT.601 for SD sizes.
+    _TAG_BT709 = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+
     @classmethod
     def _watermark_overlay_chains(cls, base_label: str, watermark_input_index: int, out_label: str) -> list[str]:
         return [f"[{watermark_input_index}:v]scale={cls._RGB_TO_BT709},format=yuva420p[wm]",
@@ -749,6 +755,8 @@ class VideoProcessor(QObject):
 
         # Pad the audio and cut every stream with the output '-t', so the segment is
         # exactly the frame-quantized length the chapter math assumes.
+        filter_chains.append(f"{final_video_stream}{self._TAG_BT709}[v_tagged]")
+        final_video_stream = "[v_tagged]"
         filter_chains.append(f"{audio_source}{self._AUDIO_FROM_ZERO},apad[a_out]")
         builder.set_filter_complex(";".join(filter_chains))
 
@@ -797,25 +805,29 @@ class VideoProcessor(QObject):
             if is_paletted_pix_fmt(pix_fmt):
                 filters.append(f"format={rgb}")
             filters.append(f"scale={cls._RGB_TO_BT709},format={source_yuv}")
+            in_range = ""
         else:
             matrix = source_color_matrix(slide.tech_info)
+            # The probed range is passed on, since older FFmpeg ignores the frame's
+            # range for high-bit-depth full-range video.
+            in_range = ":in_range=pc" if slide.tech_info.get('color_range') == 'pc' else ""
 
         if "Chroma" in effects:
             # Key at source resolution, where the green edges are sharpest. The key is
             # computed for limited range, so full-range video is converted first.
-            filters.append("scale=out_range=tv,format=yuva444p")
+            filters.append(f"scale=out_range=tv{in_range},format=yuva444p")
             filters.append(chroma_key_filter(matrix))
             # Remove the green spill in RGB, then convert to BT.709.
             filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=gbrap")
             filters.append(cls._GREEN_SPILL_LIMITER)
             filters.append(f"scale={cls._RGB_TO_BT709},format=yuva420p")
         elif matrix == 'bt709':
-            filters.append(f"scale={width}:{height}:out_range=tv,format={yuv}")
+            filters.append(f"scale={width}:{height}:out_range=tv{in_range},format={yuv}")
         else:
             # Other matrices (SD video is usually BT.601) are converted through RGB:
             # swscale's direct YUV-to-YUV matrix conversion is inexact for some
             # scaling ratios.
-            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix}{in_range},format={rgb},"
                            f"scale={cls._RGB_TO_BT709},format={yuv}")
         # Each branch above ends in an explicit YUV format: without it, format
         # negotiation would let the scale convert straight to RGB for an RGB-only
@@ -826,10 +838,12 @@ class VideoProcessor(QObject):
         if "HFlip" in effects: filters.append("hflip")
         if "VFlip" in effects: filters.append("vflip")
         if "Blur" in effects:
-            # boxblur fails when a radius exceeds half the plane size.
-            filters.append("boxblur=lr='min(5,min(w,h)/2)':cr='min(5,min(cw,ch)/2)'")
+            # boxblur needs a radius below half the plane size (FFmpeg 7.1 and later
+            # reject one equal to it).
+            filters.append("boxblur=lr='min(5,(min(w,h)-1)/2)':cr='min(5,(min(cw,ch)-1)/2)'")
         if "Pixelate" in effects:
-            filters.append(f"scale={max(1, width // 16)}:{max(1, height // 16)},"
+            # accurate_rnd keeps fully transparent areas at alpha 0.
+            filters.append(f"scale={max(1, width // 16)}:{max(1, height // 16)}:flags=bicubic+accurate_rnd,"
                            f"scale={width}:{height}:flags=neighbor")
 
         # The effects below keep the alpha of transparent sources.
@@ -901,6 +915,8 @@ class VideoProcessor(QObject):
             silent_audio_input_index = len(builder.inputs)
             builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi'])
             audio_source = f"[{silent_audio_input_index}:a]"
+        filter_chains.append(f"{final_stream_name}{self._TAG_BT709}[v_tagged]")
+        final_stream_name = "[v_tagged]"
         # Audio shorter than the video is padded with silence instead of truncating
         # the whole segment (which would shift every following chapter).
         filter_chains.append(f"{audio_source}{self._AUDIO_FROM_ZERO},apad[a_out]")
@@ -923,12 +939,14 @@ class VideoProcessor(QObject):
         prev_seek = max(0.0, self._get_media_duration(prev_video) - 3.0 / fps)
         builder_prev = self._create_ffmpeg_builder()
         builder_prev.add_input(prev_video, ['-ss', str(prev_seek)])
-        builder_prev.set_output(prev_frame, ['-map', '0:v:0', '-update', '1'])
+        # The segments are BT.709; convert explicitly rather than trust their tags.
+        to_rgb = ['-vf', "scale=in_color_matrix=bt709:in_range=tv,format=rgb24"]
+        builder_prev.set_output(prev_frame, ['-map', '0:v:0'] + to_rgb + ['-update', '1'])
         self._run_subprocess(builder_prev.build())
 
         builder_next = self._create_ffmpeg_builder()
         builder_next.add_input(next_video)
-        builder_next.set_output(next_frame, ['-map', '0:v:0', '-frames:v', '1', '-update', '1'])
+        builder_next.set_output(next_frame, ['-map', '0:v:0'] + to_rgb + ['-frames:v', '1', '-update', '1'])
         self._run_subprocess(builder_next.build())
 
         # The grabbed frames come from rendered segments that already carry the watermark.
@@ -977,6 +995,8 @@ class VideoProcessor(QObject):
             builder.add_input(self.watermark_path)
             filter_chains += self._watermark_overlay_chains(video_stream, len(builder.inputs) - 1, "[v_out]")
             video_stream = "[v_out]"
+        filter_chains.append(f"{video_stream}{self._TAG_BT709}[v_tagged]")
+        video_stream = "[v_tagged]"
 
         builder.set_filter_complex(";".join(filter_chains))
         video_opts = self._get_video_encoding_options(params, pass_num=1, is_single_pass_override=True)

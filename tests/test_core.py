@@ -1156,3 +1156,44 @@ def test_effects_button_label_follows_the_checkbox(qapp, monkeypatch):
     assert not checkbox.isChecked()
     assert dialog.get_changes() == {}
     assert "1" not in button.text()
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("codec_name", ["H.264/MPEG-4 AVC", "MPEG-4 Part 2"])
+def test_segments_are_tagged_bt709(tmp_path, codec_name):
+    from types import SimpleNamespace
+    params = ProjectParameters(resolution="640x480", fps=30)
+    params.codec, params.hardware_encoding = codec_name, None
+    processor = VideoProcessor()
+    codec = processor._resolve_codec_option(codec_name, None)
+    Image.new("RGB", (640, 480), (200, 100, 50)).save(tmp_path / "p.png")
+    out = tmp_path / "seg.mov"
+    processor._process_slide(SimpleNamespace(parameters=params), tmp_path / "p.png", out, codec,
+                             Slide(filename="x"), duration=0.2)
+    tags = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
+                           "stream=color_space,color_transfer,color_primaries", "-of", "csv=p=0", str(out)],
+                          capture_output=True, text=True, check=True).stdout.strip()
+    assert tags == "bt709,bt709,bt709"
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_pixelate_keeps_transparent_areas_transparent(tmp_path):
+    frame = Image.new("RGBA", (640, 360), (0, 0, 0, 0))
+    frame.paste((200, 30, 30, 255), (320, 0, 640, 360))
+    frame.save(tmp_path / "half.png")
+    video = _encode(tmp_path, "half.mov", tmp_path / "half.png", ["-c:v", "qtrle", "-pix_fmt", "argb"])
+    out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 255, 255), video_scale=100,
+                          video_effects=["Pixelate"])
+    assert _first_frame_rgb(out, 640, 360)(100, 180) == (255, 255, 255)
+
+
+def test_full_range_yuv_passes_its_range_to_scale():
+    for effects in ([], ["Chroma"]):
+        for color_space in ("bt709", "smpte170m"):
+            slide = Slide(filename="v.mp4", video_effects=effects)
+            slide.tech_info = {"pix_fmt": "yuv420p10le", "color_range": "pc", "color_space": color_space}
+            chain = ",".join(VideoProcessor._pinp_video_filters(slide, 320, 180))
+            assert "in_range=pc" in chain, (effects, color_space)
+    slide = Slide(filename="v.mov")
+    slide.tech_info = {"pix_fmt": "rgb24", "color_range": "pc"}
+    assert "in_range" not in ",".join(VideoProcessor._pinp_video_filters(slide, 320, 180))
