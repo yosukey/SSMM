@@ -117,8 +117,14 @@ DEFAULT_VIDEO_SCALE = 50
 VBR_MAXRATE_MULTIPLIER = 1.5
 VBR_BUFSIZE_MULTIPLIER = 2.0
 CBR_BUFSIZE_MULTIPLIER = 1.0
-CHROMA_KEY_SIMILARITY = 0.13
-CHROMA_KEY_BLEND = 0.02
+# Chroma key: the hue at the centre of common green-screen greens (chroma-key
+# green #00B140 lit, bright or in shadow, and digital #00FF00). chromakey compares
+# chroma (U/V) only, so the key's brightness does not matter. Within SIMILARITY
+# the pixel is fully transparent; it fades back in over the next BLEND, so skin
+# tones, neutrals, teal and yellow-green stay opaque.
+CHROMA_KEY_COLOR_RGB = (0x28, 0xE0, 0x38)
+CHROMA_KEY_SIMILARITY = 0.14
+CHROMA_KEY_BLEND = 0.03
 # A page p-hash as stored in settings.toml: imagehash.phash() with the default
 # 8x8 hash, i.e. 16 hex digits.
 P_HASH_PATTERN = r"[0-9a-fA-F]{16}"

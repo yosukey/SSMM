@@ -1299,6 +1299,7 @@ class ProjectValidator:
                         'is_interlaced': is_interlaced,
                         'rotate': rotation,
                         'color_space': stream.get('color_space'),
+                        'color_range': stream.get('color_range'),
                     }
                     # How much later than the file's start the video begins (seconds).
                     video_start = parse_time(stream.get('start_time'))

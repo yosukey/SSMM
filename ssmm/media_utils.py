@@ -216,3 +216,32 @@ def source_color_matrix(tech_info: dict) -> str:
         return tagged
     height = tech_info.get('height') or 0
     return 'bt601' if isinstance(height, int) and 0 < height < 720 else 'bt709'
+
+
+# Luma coefficients (Kr, Kb) of the scale filter's color matrices.
+_MATRIX_COEFFICIENTS = {
+    'bt601': (0.299, 0.114),
+    'bt709': (0.2126, 0.0722),
+    'bt2020': (0.2627, 0.0593),
+    'smpte240m': (0.212, 0.087),
+    'fcc': (0.30, 0.11),
+}
+
+
+def chroma_key_filter(tech_info: dict) -> str:
+    """The chromakey filter for a video, with the key given in the video's own YUV.
+
+    chromakey would otherwise convert the RGB key with BT.601 limited range, which
+    misses the key on BT.709 or full-range video. Full-range chroma spans more
+    code values, so the thresholds are widened by the same factor.
+    """
+    kr, kb = _MATRIX_COEFFICIENTS[source_color_matrix(tech_info)]
+    r, g, b = (c / 255 for c in config.CHROMA_KEY_COLOR_RGB)
+    y = kr * r + (1 - kr - kb) * g + kb * b
+    chroma_span = 255 if tech_info.get('color_range') == 'pc' else 224
+    u = 128 + chroma_span * (b - y) / (2 * (1 - kb))
+    v = 128 + chroma_span * (r - y) / (2 * (1 - kr))
+    color = "0x80{:02X}{:02X}".format(*(max(0, min(255, round(c))) for c in (u, v)))
+    scale = chroma_span / 224
+    return (f"chromakey=color={color}:yuv=1:similarity={config.CHROMA_KEY_SIMILARITY * scale:.4f}:"
+            f"blend={config.CHROMA_KEY_BLEND * scale:.4f}")

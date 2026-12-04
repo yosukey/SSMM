@@ -875,3 +875,39 @@ def test_tiled_watermark_is_never_blank():
                                        watermark_rotation=rotation, watermark_tile=True)
             overlay = render_watermark_overlay(params, 1280, 720)
             assert overlay.getchannel("A").getextrema()[1] > 0, (rotation, size)
+
+
+_GREEN_SCREENS = [(0x00, 0xB1, 0x40), (0x28, 0x8C, 0x3C), (0x5A, 0xC8, 0x64), (0x00, 0xFF, 0x00)]
+_KEEP_COLORS = [(0xF1, 0xC2, 0x7D), (0x8D, 0x55, 0x24), (0x00, 0x80, 0x80), (0xC0, 0xE0, 0x30), (128, 128, 128)]
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("size, encode", [
+    ("640x360", ["-vf", "scale=out_color_matrix=bt601:out_range=tv,format=yuv420p", "-colorspace", "smpte170m"]),
+    ("1280x720", ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"]),  # untagged HD
+    ("1280x720", ["-vf", "scale=out_color_matrix=bt709:out_range=pc,format=yuvj420p", "-colorspace", "bt709",
+                  "-color_range", "pc"]),
+])
+def test_chroma_key_removes_common_green_screens(tmp_path, size, encode):
+    width, height = (int(v) for v in size.split("x"))
+    colors = _GREEN_SCREENS + _KEEP_COLORS
+    stripe = width // len(colors)
+    frame = Image.new("RGB", (width, height))
+    for i, color in enumerate(colors):
+        frame.paste(color, (i * stripe, 0, (i + 1) * stripe, height))
+    frame.save(tmp_path / "stripes.png")
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(tmp_path / "stripes.png"), "-t", "0.2",
+                    "-r", "30", *encode, "-c:v", "libx264", str(video)], check=True)
+    out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100,
+                          video_effects=["Chroma"])
+    pixel = _first_frame_rgb(out, 640, 360)
+    out_stripe = 640 / len(colors)
+    for i, color in enumerate(colors):
+        r, g, b = pixel(int((i + 0.5) * out_stripe), 180)
+        keyed = r > 200 and g < 60 and b > 200  # the magenta page shows through
+        assert keyed == (color in _GREEN_SCREENS), (color, (r, g, b))
+        if color in _KEEP_COLORS:
+            # The spill limiter only caps green above both red and blue.
+            expected = (color[0], min(color[1], max(color[0], color[2])), color[2])
+            assert all(abs(a - e) <= 6 for a, e in zip((r, g, b), expected)), (color, (r, g, b))

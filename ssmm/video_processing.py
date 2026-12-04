@@ -22,7 +22,8 @@ from ssmm import pdf_utils
 from ssmm.utils import get_ffprobe_path
 from ssmm.ffmpeg_builder import FFmpegCommandBuilder
 from ssmm.media_utils import (find_project_pdf, pinp_geometry, quantize_duration,
-                              rotation_filters, slide_timeline, source_color_matrix)
+                              rotation_filters, slide_timeline, source_color_matrix,
+                              chroma_key_filter)
 from ssmm.slide_processor import SlideJob, SlideProcessorFactory
 from ssmm.watermark import render_watermark_overlay
 
@@ -248,6 +249,17 @@ class VideoProcessor(QObject):
     # Sources are converted to the BT.709 limited range the output is tagged with;
     # swscale would otherwise use BT.601.
     _RGB_TO_BT709 = "out_color_matrix=bt709:out_range=tv"
+    # Green spill suppression on a gbrap stream: G = min(G, max(R, B)). Skin tones,
+    # neutrals and blues are unchanged; only green that exceeds both R and B (the
+    # green screen showing through edge pixels) is pulled down. Built from plane
+    # shuffles and blend lighten/darken, which is much faster than geq. Plane 0 of
+    # gbrap is G, 1 is B and 2 is R.
+    _GREEN_SPILL_LIMITER = (
+        "split=3[spill_g][spill_r][spill_b];"
+        "[spill_r]shuffleplanes=map0=2[spill_r0];"
+        "[spill_b]shuffleplanes=map0=1[spill_b0];"
+        "[spill_r0][spill_b0]blend=c0_mode=lighten[spill_rb];"
+        "[spill_g][spill_rb]blend=c0_mode=darken")
 
     @classmethod
     def _slide_background_filter(cls, width: int, height: int) -> str:
@@ -750,6 +762,8 @@ class VideoProcessor(QObject):
         Effects are applied after scaling to the PinP size, so their strength does not
         depend on the source resolution and a Circle stays round for anamorphic video.
         Only the chroma key runs at source resolution, where the green edges are sharpest.
+        The returned filters form one chain; the spill limiter contains labelled
+        branches, so the chain may only appear once in a filtergraph.
         """
         effects = slide.video_effects
         filters = []
@@ -766,19 +780,23 @@ class VideoProcessor(QObject):
         # The input is decoded with -noautorotate, so the rotation is applied once here.
         filters += rotation_filters(slide.tech_info.get('rotate'))
 
-        if "Chroma" in effects:
-            filters.append(f"chromakey=color=green:similarity={config.CHROMA_KEY_SIMILARITY}:blend={config.CHROMA_KEY_BLEND}")
-
         matrix = source_color_matrix(slide.tech_info)
-        if matrix == 'bt709':
+        if "Chroma" in effects:
+            # Key at source resolution, where the green edges are sharpest, then
+            # remove the green spill left in the edge pixels (in RGB) and convert to
+            # the BT.709 the slides use.
+            filters.append(chroma_key_filter(slide.tech_info))
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=gbrap")
+            filters.append(cls._GREEN_SPILL_LIMITER)
+            filters.append(f"scale={cls._RGB_TO_BT709},format=yuva420p,setsar=1")
+        elif matrix == 'bt709':
             filters.append(f"scale={width}:{height},setsar=1")
         else:
             # Other matrices (SD video is usually BT.601) are converted to the BT.709
             # the slides use. The conversion goes through RGB: swscale's direct
             # YUV-to-YUV matrix conversion is inexact for some scaling ratios.
-            rgb, yuv = ("rgba", "yuva420p") if "Chroma" in effects else ("rgb24", "yuv420p")
-            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
-                           f"scale={cls._RGB_TO_BT709},format={yuv},setsar=1")
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=rgb24,"
+                           f"scale={cls._RGB_TO_BT709},format=yuv420p,setsar=1")
 
         if "HFlip" in effects: filters.append("hflip")
         if "VFlip" in effects: filters.append("vflip")
