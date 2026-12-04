@@ -744,7 +744,7 @@ class VideoProcessor(QObject):
         self._execute_encoding(builder, output, params, codec)
 
     @staticmethod
-    def _pinp_video_filters(slide: Slide, width: int, height: int) -> list[str]:
+    def _pinp_video_filters(slide: Slide, width: int, height: int, fps: int = 30) -> list[str]:
         """Filters that turn the decoded PinP stream into the overlay of size width x height.
 
         Effects are applied after scaling to the PinP size, so their strength does not
@@ -754,11 +754,13 @@ class VideoProcessor(QObject):
         effects = slide.video_effects
         filters = []
         # FFmpeg rebases the file to its earliest stream. When the video starts later
-        # (e.g. behind encoder-delayed audio), hold its first frame over the gap so the
+        # (e.g. behind encoder-delayed audio), repeat its first frame from t=0 so the
         # PinP is visible from the first output frame without shifting A/V sync.
+        # Rounding up shows each frame from the first output frame at or after its
+        # timestamp, as overlay does for any other input.
         start_offset = slide.tech_info.get('start_offset') or 0
         if isinstance(start_offset, (int, float)) and start_offset > 0:
-            filters.append(f"setpts=PTS-STARTPTS,tpad=start_duration={start_offset:.6f}:start_mode=clone")
+            filters.append(f"fps=fps={fps}:start_time=0:round=up")
         if slide.tech_info.get('is_interlaced'):
             filters.append("yadif")
         # The input is decoded with -noautorotate, so the rotation is applied once here.
@@ -804,7 +806,7 @@ class VideoProcessor(QObject):
 
         video_index = slide.tech_info.get('index')
         video_source = f"[1:{video_index}]" if isinstance(video_index, int) else "[1:v:0]"
-        pinp_filters = self._pinp_video_filters(slide, geometry['width'], geometry['height'])
+        pinp_filters = self._pinp_video_filters(slide, geometry['width'], geometry['height'], fps)
         filter_chains = [
             f"[0:v]{self._slide_background_filter(width, height)}[bg]",
             f"{video_source}{','.join(pinp_filters)}[fg]",

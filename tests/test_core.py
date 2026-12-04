@@ -817,7 +817,8 @@ def test_pinp_keeps_av_sync_when_one_stream_starts_late(tmp_path, late):
     # A white flash and a beep at 0.5 s of their own streams; one stream is muxed
     # 0.3 s late, so its event belongs at 0.8 s and the other's stays at 0.5 s.
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
-                    "color=black:s=160x90:r=30:d=1.5,drawbox=c=white:t=fill:enable='between(t,0.5,0.6)'",
+                    # 25 fps: the 0.3 s offset is not a whole number of source frames.
+                    "color=black:s=160x90:r=25:d=1.5,drawbox=c=white:t=fill:enable='between(t,0.5,0.6)'",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", str(tmp_path / "v.mp4")], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
                     "aevalsrc='if(between(t,0.5,0.6),sin(2*PI*1000*t),0)':d=1.5", "-c:a", "aac",
@@ -840,5 +841,6 @@ def test_pinp_keeps_av_sync_when_one_stream_starts_late(tmp_path, late):
     import array
     pcm = array.array("h", samples)
     beep_at = next(i for i, v in enumerate(pcm) if abs(v) > 1000) / 48000
-    assert flash_at == pytest.approx(0.8 if late == "video" else 0.5, abs=0.04)
+    # The first lit source frame is at 0.52 s; output frames are 1/30 s apart.
+    assert flash_at == pytest.approx(0.82 if late == "video" else 0.52, abs=1 / 30)
     assert beep_at == pytest.approx(0.8 if late == "audio" else 0.5, abs=0.04)
