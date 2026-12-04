@@ -66,7 +66,7 @@ class SelectSlideDialog(QDialog):
         info_label = QLabel(
             self.tr("<b>Preview Limitations:</b><br>"
             "To speed up the preview, the following elements are not applied:"
-            "<ul><li>Picture-in-Picture (PinP) videos from adjacent slides in transition sections.</li>"
+            "<ul><li>Picture-in-Picture (PinP) videos in the transition sections before and after the slide.</li>"
             "<li>Audio normalization (loudnorm).</li>"
             "<li>Embedded chapter markers and YouTube chapter file export.</li></ul>"
             "These will be applied correctly in the final video.")
@@ -392,7 +392,7 @@ class EditEffectsDialog(QDialog):
 
         shape_group = config.EFFECT_GROUPS["Shape"]
         color_group = config.EFFECT_GROUPS["Color"]
-        chroma_conflicts = color_group + ["Blur", "Pixelate"]
+        chroma_conflicts = config.CHROMA_KEY_CONFLICTS
 
         if sender_key in shape_group:
             for key in shape_group:
@@ -510,7 +510,7 @@ class EditSlidesDialog(QDialog):
         pinp_group = QGroupBox(self.tr("Picture-in-Picture Settings"))
         pinp_form_layout = QFormLayout()
         pinp_form_layout.setRowWrapPolicy(QFormLayout.WrapAllRows)
-        self._add_setting_row(pinp_form_layout, "video_position", self.tr("Video Position:"), QComboBox(), list(config.VIDEO_POSITION_MAP.keys()), "Center")
+        self._add_setting_row(pinp_form_layout, "video_position", self.tr("Video Position:"), QComboBox(), list(config.VIDEO_POSITIONS), "Center")
         self._add_setting_row(pinp_form_layout, "video_scale", self.tr("Video Scale (%):"), QSpinBox(), config.PINP_SCALE_RANGE, config.DEFAULT_VIDEO_SCALE)
         
         self.effects_button = QPushButton(self.tr("Edit..."))
@@ -538,8 +538,10 @@ class EditSlidesDialog(QDialog):
         main_layout.addWidget(button_box)
 
     def _on_effects_checkbox_toggled(self, checked):
-        if checked:
-            self._open_effects_dialog()
+        if checked and not self._open_effects_dialog():
+            # Cancelled: leave the effects unchanged rather than applying an empty list.
+            effects_checkbox, _ = self.widgets["video_effects"]
+            effects_checkbox.setChecked(False)
         self._update_effects_button_label()
 
     def _update_effects_button_label(self):
@@ -548,11 +550,13 @@ class EditSlidesDialog(QDialog):
         else:
             self.effects_button.setText(self.tr("Edit... (None)"))
 
-    def _open_effects_dialog(self):
+    def _open_effects_dialog(self) -> bool:
         dialog = EditEffectsDialog(self.selected_effects, self)
         if dialog.exec() == QDialog.Accepted:
             self.selected_effects = dialog.get_selected_effects()
             self._update_effects_button_label()
+            return True
+        return False
 
     def _add_setting_row(self, layout, key, label_text, widget, items=None, default_value=None, is_button=False):
         if isinstance(widget, QComboBox):

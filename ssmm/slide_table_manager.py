@@ -70,6 +70,8 @@ class SlideTableManager(QObject):
         self.update_slide_info_from_cache()
         self._build_slide_table()
         self.calculate_and_display_total_duration()
+        # The rebuilt rows hold the bare page; add letterbox, PinP box and watermark.
+        self.refresh_all_thumbnails()
 
     def clear_caches(self):
         self.thumbnail_cache.clear()
@@ -137,8 +139,11 @@ class SlideTableManager(QObject):
             pixmap = self.thumbnail_cache.get(row_index)
 
         params = self.project_model.parameters
+        slide = self.project_model.slides[row_index]
         if pixmap is not None:
             pixmap = letterbox_pixmap(pixmap, output_width, output_height)
+        if pixmap is not None and self.previews_enabled and slide.is_video:
+            pixmap = superimpose_pinp_info(pixmap, slide, output_width, output_height)
         if pixmap is not None and params.add_watermark and params.watermark_text:
             pixmap = superimpose_watermark(pixmap, params)
 
@@ -410,7 +415,7 @@ class SlideTableManager(QObject):
         # PinP settings (Columns 5, 6, 7)
         if slide.is_video:
             pos_combo = NoWheelComboBox()
-            self._populate_combo_with_tooltips(pos_combo, list(config.VIDEO_POSITION_MAP.keys()))
+            self._populate_combo_with_tooltips(pos_combo, list(config.VIDEO_POSITIONS))
             pos_combo.setCurrentText(slide.video_position or "Center")
             pos_combo.currentTextChanged.connect(partial(self.on_table_item_changed, idx, "video_position", pos_combo))
             pos_container = self._create_centered_widget(pos_combo)

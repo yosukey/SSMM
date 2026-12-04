@@ -4,6 +4,7 @@ import hashlib
 import html
 import io
 import json
+import math
 import re
 import subprocess
 import sys
@@ -20,8 +21,8 @@ from PIL import Image
 from ssmm import config
 from ssmm import pdf_utils
 from ssmm.models import ProjectModel, ProjectParameters, Slide, ValidationMessages
-from ssmm.media_utils import (find_project_pdfs, has_dar_override, is_quarter_turn,
-                              normalize_rotation, slide_timeline)
+from ssmm.media_utils import (display_aspect_ratio, find_project_pdfs, has_dar_override,
+                              is_quarter_turn, normalize_rotation, slide_timeline)
 from ssmm.ui_helpers import calculate_pinp_geometry, create_pinp_preview_for_report
 from ssmm.utils import get_ffmpeg_path, get_ffprobe_path, get_ffmpeg_source
 
@@ -123,16 +124,14 @@ class ProjectValidator:
         slide.tech_info = dict(cached_data['tech_info'])
         slide.audio_streams = [dict(s) for s in cached_data['audio_streams']]
 
-    def _render_pdf_page_for_preview(self, pdf_path: Path, page_num: int) -> Optional[Image.Image]:
-        doc = None
+    def _render_pdf_page_for_preview(self, doc, page_num: int) -> Optional[Image.Image]:
+        if doc is None:
+            return None
         try:
-            doc = pdf_utils.open_pdf(pdf_path)
             if 0 <= page_num < pdf_utils.num_pages(doc):
                 return pdf_utils.render_page_to_pil(doc, page_num)
         except Exception as e:
             self.log(f"[ERROR] Failed to render PDF page {page_num} for preview: {e}")
-        finally:
-            pdf_utils.close_pdf(doc)
         return None
 
     def clear_cache(self):
@@ -739,11 +738,15 @@ class ProjectValidator:
                 continue
 
             try:
-                # Use the public method (handles caching)
                 self.analyze_material(mf_path, slide)
             except Exception as e:
                 messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Failed to process file '{0}': {1}").format(html.escape(slide.filename), html.escape(str(e))))
                 continue
+
+            if not (math.isfinite(slide.duration) and slide.duration > 0):
+                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Could not determine the duration of '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
+            elif slide.is_video and display_aspect_ratio(slide.tech_info) is None:
+                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Could not determine the frame size of video '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
         
         if project_model.project_folder:
             for material_name in sorted(project_model.available_materials):
@@ -1093,38 +1096,47 @@ class ProjectValidator:
                     slides_by_filename[slide.filename] = []
                 slides_by_filename[slide.filename].append((i, slide))
 
-        for filename, slide_usages in slides_by_filename.items():
-            first_slide = slide_usages[0][1]
-            if first_slide.tech_info.get('is_vfr'):
-                messages.add_file_warning(filename, QCoreApplication.translate("ProjectValidator", "This is a Variable Frame Rate (VFR) video. It will be automatically converted to a constant frame rate to prevent sync issues, but please check the final output carefully."))
-            if first_slide.tech_info.get('is_interlaced'):
-                messages.add_file_notice(filename, QCoreApplication.translate("ProjectValidator", "This video appears to be interlaced. It will be automatically deinterlaced for smooth playback."))
-            if is_quarter_turn(first_slide.tech_info.get('rotate')):
-                messages.add_file_notice(filename, QCoreApplication.translate("ProjectValidator", "This is a vertical video and will be automatically rotated to the correct orientation."))
+        doc = None
+        if pdf_path and slides_by_filename:
+            try:
+                doc = pdf_utils.open_pdf(pdf_path)
+            except Exception as e:
+                self.log(f"[ERROR] Failed to open PDF for the PinP previews: {e}")
+        try:
+            for filename, slide_usages in slides_by_filename.items():
+                first_slide = slide_usages[0][1]
+                if first_slide.tech_info.get('is_vfr'):
+                    messages.add_file_warning(filename, QCoreApplication.translate("ProjectValidator", "This is a Variable Frame Rate (VFR) video. It will be automatically converted to a constant frame rate to prevent sync issues, but please check the final output carefully."))
+                if first_slide.tech_info.get('is_interlaced'):
+                    messages.add_file_notice(filename, QCoreApplication.translate("ProjectValidator", "This video appears to be interlaced. It will be automatically deinterlaced for smooth playback."))
+                if is_quarter_turn(first_slide.tech_info.get('rotate')):
+                    messages.add_file_notice(filename, QCoreApplication.translate("ProjectValidator", "This is a vertical video and will be automatically rotated to the correct orientation."))
             
-            if has_dar_override(first_slide.tech_info):
-                dar_override_in_use = True
+                if has_dar_override(first_slide.tech_info):
+                    dar_override_in_use = True
 
-            for slide_index, slide in slide_usages:
-                pinp_geometry = calculate_pinp_geometry(slide, output_width, output_height)
-                if not pinp_geometry: continue
+                for slide_index, slide in slide_usages:
+                    pinp_geometry = calculate_pinp_geometry(slide, output_width, output_height)
+                    if not pinp_geometry: continue
                 
-                usage_warnings = []
-                if slide.tech_info.get('fps', 0) > (params.fps * 1.1):
-                    usage_warnings.append(QCoreApplication.translate("ProjectValidator", "Source FPS ({0}) is higher than the output FPS ({1}). This may result in less smooth motion as frames will be dropped.").format(slide.tech_info.get('fps'), params.fps))
-                # For a 90/270-rotated video the effective source height is the coded
-                # width, so compare against that to match how the frame is displayed.
-                source_height = (slide.tech_info.get('width', 0)
-                                 if is_quarter_turn(slide.tech_info.get('rotate'))
-                                 else slide.tech_info.get('height', 0))
-                if pinp_geometry['height'] > source_height:
-                    usage_warnings.append(QCoreApplication.translate("ProjectValidator", "This video will be upscaled from {0}px to {1}px height, which may reduce its visual quality.").format(source_height, round(pinp_geometry['height'])))
-                if pinp_geometry['width'] > output_width:
-                    usage_warnings.append(QCoreApplication.translate("ProjectValidator", "This video will be scaled to {0}px width, which is wider than the output frame ({1}px).").format(round(pinp_geometry['width']), output_width))
+                    usage_warnings = []
+                    if slide.tech_info.get('fps', 0) > (params.fps * 1.1):
+                        usage_warnings.append(QCoreApplication.translate("ProjectValidator", "Source FPS ({0}) is higher than the output FPS ({1}). This may result in less smooth motion as frames will be dropped.").format(slide.tech_info.get('fps'), params.fps))
+                    # For a 90/270-rotated video the effective source height is the coded
+                    # width, so compare against that to match how the frame is displayed.
+                    source_height = (slide.tech_info.get('width', 0)
+                                     if is_quarter_turn(slide.tech_info.get('rotate'))
+                                     else slide.tech_info.get('height', 0))
+                    if pinp_geometry['height'] > source_height:
+                        usage_warnings.append(QCoreApplication.translate("ProjectValidator", "This video will be upscaled from {0}px to {1}px height, which may reduce its visual quality.").format(source_height, round(pinp_geometry['height'])))
+                    if pinp_geometry['width'] > output_width:
+                        usage_warnings.append(QCoreApplication.translate("ProjectValidator", "This video will be scaled to {0}px width, which is wider than the output frame ({1}px).").format(round(pinp_geometry['width']), output_width))
                 
-                base_image = self._render_pdf_page_for_preview(pdf_path, slide_index) if pdf_path else None
-                base64_image = create_pinp_preview_for_report(base_image, slide, output_width, output_height)
-                messages.add_file_usage_summary(filename, slide_index, pinp_geometry, slide, base64_image, usage_warnings)
+                    base_image = self._render_pdf_page_for_preview(doc, slide_index)
+                    base64_image = create_pinp_preview_for_report(base_image, slide, output_width, output_height)
+                    messages.add_file_usage_summary(filename, slide_index, pinp_geometry, slide, base64_image, usage_warnings)
+        finally:
+            pdf_utils.close_pdf(doc)
 
         if dar_override_in_use:
             messages.add_project_notice(QCoreApplication.translate("ProjectValidator", "<i>Note: Some Picture-in-Picture previews may look stretched. This is to accurately reflect the Display Aspect Ratio (DAR/SAR) metadata from the source file, which prevents distortion in the final video.</i>"))
@@ -1179,25 +1191,36 @@ class ProjectValidator:
             data = json.loads(result.stdout)
             format_data = data.get('format', {})
             
-            duration_str = format_data.get('duration')
-            try:
-                duration = float(duration_str)
-            except (ValueError, TypeError):
-                duration = 0.0
-            
             overall_bitrate_bps_str = format_data.get('bit_rate')
 
             streams = data.get('streams', [])
+
+            def parse_duration(value) -> float:
+                try:
+                    parsed = float(value)
+                except (ValueError, TypeError):
+                    return 0.0
+                return parsed if math.isfinite(parsed) and parsed > 0 else 0.0
+
+            # Fall back to the longest stream when the container has no usable duration.
+            duration = (parse_duration(format_data.get('duration'))
+                        or max((parse_duration(s.get('duration')) for s in streams), default=0.0))
+
+            # Cover art (an attached picture) is stored as a video stream but is not video.
+            def is_real_video(stream) -> bool:
+                return (stream.get('codec_type') == 'video'
+                        and not (stream.get('disposition') or {}).get('attached_pic'))
+
             # The container bitrate is only a safe fallback for an audio stream when the
             # file has no video (otherwise it includes the video bitrate).
-            has_video_stream = any(s.get('codec_type') == 'video' for s in streams)
+            has_video_stream = any(is_real_video(s) for s in streams)
 
             video_info = {}
             audio_streams = []
             first_video_found = False
 
             for stream in streams:
-                if stream.get('codec_type') == 'video' and not first_video_found:
+                if is_real_video(stream) and not first_video_found:
                     first_video_found = True
 
                     r_frame_rate_str = stream.get('r_frame_rate', '0/1')
@@ -1238,6 +1261,7 @@ class ProjectValidator:
                         pass
 
                     video_info = {
+                        'index': int(stream.get('index', 0)),
                         'width': int(stream.get('width', 0)),
                         'height': int(stream.get('height', 0)),
                         'fps': round(avg_fps, 2),

@@ -223,13 +223,7 @@ TRANSITION_MAPPINGS = {
     "Pixelize": "pixelize"
 }
 
-VIDEO_POSITION_MAP = {
-    'Center': {'x': '(main_w-overlay_w)/2', 'y': '(main_h-overlay_h)/2'},
-    'Upper Left': {'x': '0', 'y': '0'},
-    'Upper Right': {'x': 'main_w-overlay_w', 'y': '0'},
-    'Bottom Left': {'x': '0', 'y': 'main_h-overlay_h'},
-    'Bottom Right': {'x': 'main_w-overlay_w', 'y': 'main_h-overlay_h'},
-}
+VIDEO_POSITIONS = ('Center', 'Upper Left', 'Upper Right', 'Bottom Left', 'Bottom Right')
 
 VIDEO_EFFECT_MAP = {
     "None": "None",
@@ -253,6 +247,8 @@ EFFECT_GROUPS = {
     "Color": ["Grayscale", "Sepia", "Negative"],
     "Processing": ["HFlip", "VFlip", "Blur", "Pixelate"]
 }
+# Effects that cannot be combined with the chroma key.
+CHROMA_KEY_CONFLICTS = EFFECT_GROUPS["Color"] + ["Blur", "Pixelate"]
 
 ENCODER_TO_HARDWARE_MAP = {
     encoder_name: hw_name

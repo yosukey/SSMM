@@ -21,7 +21,7 @@ from ssmm import config
 from ssmm import pdf_utils
 from ssmm.utils import get_ffprobe_path
 from ssmm.ffmpeg_builder import FFmpegCommandBuilder
-from ssmm.media_utils import (display_aspect_ratio, find_project_pdf, quantize_duration,
+from ssmm.media_utils import (find_project_pdf, pinp_geometry, quantize_duration,
                               rotation_filters, slide_timeline)
 from ssmm.slide_processor import SlideJob, SlideProcessorFactory
 from ssmm.watermark import render_watermark_overlay
@@ -728,72 +728,72 @@ class VideoProcessor(QObject):
                                   '-t', str(quantized_duration), '-r', str(fps)]
         self._execute_encoding(builder, output, params, codec)
 
+    @staticmethod
+    def _pinp_video_filters(slide: Slide, width: int, height: int) -> list[str]:
+        """Filters that turn the decoded PinP stream into the overlay of size width x height.
+
+        Effects are applied after scaling to the PinP size, so their strength does not
+        depend on the source resolution and a Circle stays round for anamorphic video.
+        Only the chroma key runs at source resolution, where the green edges are sharpest.
+        """
+        effects = slide.video_effects
+        filters = []
+        if slide.tech_info.get('is_interlaced'):
+            filters.append("yadif")
+        # The input is decoded with -noautorotate, so the rotation is applied once here.
+        filters += rotation_filters(slide.tech_info.get('rotate'))
+
+        if "Chroma" in effects:
+            filters.append(f"chromakey=color=green:similarity={config.CHROMA_KEY_SIMILARITY}:blend={config.CHROMA_KEY_BLEND}")
+
+        filters.append(f"scale={width}:{height},setsar=1")
+
+        if "HFlip" in effects: filters.append("hflip")
+        if "VFlip" in effects: filters.append("vflip")
+        if "Blur" in effects:
+            # boxblur fails when a radius exceeds half the plane size.
+            filters.append("boxblur=lr='min(5,min(w,h)/2)':cr='min(5,min(cw,ch)/2)'")
+        if "Pixelate" in effects:
+            filters.append(f"scale={max(1, width // 16)}:{max(1, height // 16)},"
+                           f"scale={width}:{height}:flags=neighbor")
+
+        if "Grayscale" in effects: filters.append("format=gray")
+        elif "Sepia" in effects: filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131")
+        elif "Negative" in effects: filters.append("negate")
+
+        if "Circle" in effects:
+            # Inscribed circle; the planes are copied and only the alpha plane is computed.
+            filters.append("format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':"
+                           "a='if(lt(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),255,0)'")
+        elif "Vignette" in effects:
+            filters.append("vignette")
+        return filters
+
     def _overlay_video_on_image(self, model, image, video, output, codec, slide: Slide):
         params = model.parameters
         fps = params.fps
         width, height = map(int, params.resolution.split('x'))
-        pos_info = config.VIDEO_POSITION_MAP.get(slide.video_position, config.VIDEO_POSITION_MAP['Center'])
 
-        aspect_ratio = display_aspect_ratio(slide.tech_info) or 16 / 9
-        target_pinp_height = round(height * slide.video_scale / 100.0 / 2) * 2
-        final_pinp_width = round(height * slide.video_scale / 100.0 * aspect_ratio / 2) * 2
+        geometry = pinp_geometry(slide.tech_info, slide.video_scale, slide.video_position, width, height)
+        if geometry is None:
+            raise ValueError(f"Could not determine the frame size of video '{Path(video).name}'.")
+        quantized_duration = quantize_duration(slide.duration, fps)
+        if quantized_duration <= 0:
+            raise ValueError(f"Could not determine a valid duration for video '{Path(video).name}'.")
 
-        filter_chains = [f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[bg]"]
-        current_stream = "[1:v]"
-
-        # 1. Pre-filters: deinterlace, then turn the frame upright (the input is
-        #    decoded with -noautorotate so the rotation is applied exactly once).
-        pre_filters = []
-        if slide.tech_info.get('is_interlaced'):
-            pre_filters.append("yadif")
-        pre_filters += rotation_filters(slide.tech_info.get('rotate'))
-        if pre_filters:
-            filter_chains.append(f"{current_stream}{','.join(pre_filters)}[fg_pre]")
-            current_stream = "[fg_pre]"
-
-        effects = slide.video_effects
-
-        # 2. Processing
-        processing_filters = []
-        if "HFlip" in effects: processing_filters.append("hflip")
-        if "VFlip" in effects: processing_filters.append("vflip")
-        if "Blur" in effects: processing_filters.append("boxblur=5")
-        if "Pixelate" in effects: processing_filters.append("scale=iw/16:ih/16,scale=iw*16:ih*16:flags=neighbor")
-        if processing_filters:
-            filter_chains.append(f"{current_stream}{','.join(processing_filters)}[fg_proc]")
-            current_stream = "[fg_proc]"
-
-        # 3. Color
-        color_filters = []
-        if "Grayscale" in effects: color_filters.append("format=gray")
-        elif "Sepia" in effects: color_filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131")
-        elif "Negative" in effects: color_filters.append("negate")
-        if color_filters:
-            filter_chains.append(f"{current_stream}{','.join(color_filters)}[fg_color]")
-            current_stream = "[fg_color]"
-
-        # 4. Shape
-        shape_filters = []
-        if "Circle" in effects:
-            # Inscribed circle of the (already upright) frame.
-            shape_filters.append("format=yuva420p,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
-                                 "a='if(lt(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),255,0)'")
-        elif "Chroma" in effects:
-            shape_filters.append(f"chromakey=color=green:similarity={config.CHROMA_KEY_SIMILARITY}:blend={config.CHROMA_KEY_BLEND}")
-        elif "Vignette" in effects:
-            shape_filters.append("vignette=eval=frame")
-        if shape_filters:
-            filter_chains.append(f"{current_stream}{','.join(shape_filters)}[fg_shape]")
-            current_stream = "[fg_shape]"
-
-        filter_chains.extend([
-            f"{current_stream}scale={final_pinp_width}:{target_pinp_height}[fg_scaled]",
-            f"[bg][fg_scaled]overlay=x={pos_info['x']}:y={pos_info['y']}:eof_action=pass[overlaid]"
-        ])
+        video_index = slide.tech_info.get('index')
+        video_source = f"[1:{video_index}]" if isinstance(video_index, int) else "[1:v:0]"
+        pinp_filters = self._pinp_video_filters(slide, geometry['width'], geometry['height'])
+        filter_chains = [
+            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[bg]",
+            f"{video_source}{','.join(pinp_filters)}[fg]",
+            # 'repeat' holds the last video frame when the video stream ends before the
+            # segment (shorter than its audio, or a frame rate off the output grid).
+            f"[bg][fg]overlay=x={geometry['x']}:y={geometry['y']}:eof_action=repeat[overlaid]",
+        ]
         final_stream_name = "[overlaid]"
 
         builder = self._create_ffmpeg_builder()
-        quantized_duration = quantize_duration(slide.duration, fps)
         # The background still runs at the output frame rate; at the image2 default of
         # 25 fps its last frame can end before the segment (e.g. 55 of 56 frames at 60 fps).
         builder.add_input(image, ['-framerate', str(fps), '-loop', '1', '-t', str(quantized_duration)])
@@ -802,7 +802,8 @@ class VideoProcessor(QObject):
 
         if self.watermark_path:
             builder.add_input(self.watermark_path)
-            filter_chains.append(f"{final_stream_name}[2:v]overlay=x=0:y=0[out]")
+            watermark_input_index = len(builder.inputs) - 1
+            filter_chains.append(f"{final_stream_name}[{watermark_input_index}:v]overlay=x=0:y=0[out]")
             final_stream_name = "[out]"
 
         if slide.audio_streams:

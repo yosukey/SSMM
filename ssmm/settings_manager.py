@@ -12,7 +12,7 @@ from ssmm.models import ProjectModel, ProjectParameters, Slide
 from ssmm import config
 from ssmm import dougameijin_importer
 from ssmm import pdf_utils
-from ssmm.media_utils import find_project_pdfs
+from ssmm.media_utils import find_project_pdfs, normalize_video_effects
 from ssmm.project_init import scan_materials
 
 # Option fields whose stored value is a key of the given config mapping. Settings
@@ -251,20 +251,16 @@ class SettingsManager(QObject):
 
             if slide.is_video:
                 position = slide_settings.get("video_position", "Center")
-                slide.video_position = position if isinstance(position, str) and position in config.VIDEO_POSITION_MAP else "Center"
-                # Clamp the PinP scale to its valid range and drop any effect tokens
-                # that are not recognized, so a hand-edited file cannot inject values
-                # the UI and renderer do not understand.
+                slide.video_position = position if isinstance(position, str) and position in config.VIDEO_POSITIONS else "Center"
+                # Clamp the PinP scale to its valid range and drop unknown or
+                # conflicting effects, so a hand-edited file cannot inject values the
+                # UI and renderer do not understand.
                 ps_low, ps_high = config.PINP_SCALE_RANGE
                 try:
                     slide.video_scale = max(ps_low, min(ps_high, int(slide_settings.get("video_scale", config.DEFAULT_VIDEO_SCALE))))
                 except (TypeError, ValueError):
                     slide.video_scale = config.DEFAULT_VIDEO_SCALE
-                raw_effects = slide_settings.get("video_effects", [])
-                if isinstance(raw_effects, list):
-                    slide.video_effects = [e for e in raw_effects if isinstance(e, str) and e in config.VIDEO_EFFECT_MAP and e != "None"]
-                else:
-                    slide.video_effects = []
+                slide.video_effects = normalize_video_effects(slide_settings.get("video_effects", []))
 
         self.log_message.emit("[SUCCESS] Successfully loaded project settings.", 'app')
         return project_model

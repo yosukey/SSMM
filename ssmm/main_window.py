@@ -1138,7 +1138,6 @@ class MainWindow(QWidget):
 
         # Populate the UI with the loaded data.
         self.slide_table_manager.populate_slide_table_from_model()
-        self.slide_table_manager.toggle_previews(self.preview_pinp_checkbox.isChecked())
 
         if not self.filename_input.text() and self.project_model.project_folder:
             self.filename_input.setText(self.project_model.project_folder.name)
@@ -1378,7 +1377,6 @@ class MainWindow(QWidget):
             self.tabs.setCurrentWidget(self.validation_results_tab)
         
         self.slide_table_manager.populate_slide_table_from_model()
-        self.slide_table_manager.toggle_previews(self.preview_pinp_checkbox.isChecked())
 
     def on_validation_error(self, error_message: str):
         QMessageBox.critical(self, self.tr("Validation Error"), error_message)
@@ -1845,7 +1843,6 @@ class MainWindow(QWidget):
                 self.slide_table.blockSignals(False)
 
             self.slide_table_manager.populate_slide_table_from_model()
-            self.slide_table_manager.toggle_previews(self.preview_pinp_checkbox.isChecked())
             self.parameters_changed_event()
             QMessageBox.information(self, self.tr("Success"), self.tr("Settings have been applied to the selected slides."))
 

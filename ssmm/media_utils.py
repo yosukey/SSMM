@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 from typing import Optional
 
+from ssmm import config
+
 
 def quantize_duration(duration: float, fps: int) -> float:
     """Round a duration up to a whole number of frames at ``fps``."""
@@ -101,7 +103,7 @@ def display_dimensions(tech_info: dict) -> tuple[int, int]:
 def display_aspect_ratio(tech_info: dict) -> Optional[float]:
     """Displayed aspect ratio, honouring DAR metadata and rotation; None if unknown."""
     w, h = display_dimensions(tech_info)
-    if h <= 0:
+    if w <= 0 or h <= 0:
         return None
     aspect = w / h
     dar = _parse_ratio(tech_info.get('dar'))
@@ -109,6 +111,54 @@ def display_aspect_ratio(tech_info: dict) -> Optional[float]:
         # DAR describes the coded (un-rotated) frame; invert it for a quarter turn.
         aspect = (1.0 / dar) if is_quarter_turn(tech_info.get('rotate')) else dar
     return aspect
+
+
+def pinp_geometry(tech_info: dict, video_scale: float, video_position: Optional[str],
+                  output_width: int, output_height: int) -> Optional[dict]:
+    """Size and top-left position of the PinP video in the output frame.
+
+    Used by the renderer, the thumbnails and the validation report. The size is
+    rounded to even pixels (at least 2) for 4:2:0 encoding; an unknown position
+    falls back to ``Center``. Returns None if the video's dimensions are unknown.
+    """
+    aspect_ratio = display_aspect_ratio(tech_info)
+    if aspect_ratio is None:
+        return None
+
+    height_float = output_height * video_scale / 100.0
+    width = max(2, round(height_float * aspect_ratio / 2) * 2)
+    height = max(2, round(height_float / 2) * 2)
+
+    free_x, free_y = output_width - width, output_height - height
+    positions = {
+        'Center': (free_x / 2, free_y / 2),
+        'Upper Left': (0, 0),
+        'Upper Right': (free_x, 0),
+        'Bottom Left': (0, free_y),
+        'Bottom Right': (free_x, free_y),
+    }
+    x, y = positions.get(video_position, positions['Center'])
+    return {'x': math.floor(x), 'y': math.floor(y), 'width': width, 'height': height}
+
+
+def normalize_video_effects(effects) -> list[str]:
+    """Drop unknown/duplicate effects and resolve combinations the renderer cannot apply.
+
+    Applies the same rules as the effects dialog: at most one effect each from the
+    Shape and Color groups, and no Color, Blur or Pixelate together with Chroma.
+    """
+    if not isinstance(effects, (list, tuple)):
+        return []
+    result = []
+    for effect in effects:
+        if isinstance(effect, str) and effect in config.VIDEO_EFFECT_MAP and effect != "None" and effect not in result:
+            result.append(effect)
+    for group in ("Shape", "Color"):
+        members = [e for e in result if e in config.EFFECT_GROUPS[group]]
+        result = [e for e in result if e not in members[1:]]
+    if "Chroma" in result:
+        result = [e for e in result if e not in config.CHROMA_KEY_CONFLICTS]
+    return result
 
 
 def find_project_pdfs(folder: Optional[Path]) -> list[Path]:

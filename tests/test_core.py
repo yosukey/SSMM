@@ -419,6 +419,77 @@ def test_pinp_segment_has_exact_frame_count(tmp_path):
     assert float(streams["audio"]["duration"]) == pytest.approx(56 / 60, abs=0.01)
 
 
+def test_pinp_effects_run_after_scaling():
+    # Effects on the scaled frame keep a Circle round for anamorphic video and make
+    # Blur/Pixelate independent of the source resolution.
+    slide = Slide(is_video=True, tech_info={'width': 1440, 'height': 1080, 'dar': '16:9'},
+                  video_effects=["Chroma", "Blur", "Pixelate", "Circle"])
+    filters = VideoProcessor._pinp_video_filters(slide, 320, 180)
+    scale_at = filters.index("scale=320:180,setsar=1")
+    assert filters[0].startswith("chromakey") and scale_at == 1
+    assert all(filters.index(f) > scale_at for f in filters if f.startswith(("boxblur", "format=yuva420p")))
+    assert not any("eval=frame" in f for f in filters)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_pinp_video_is_held_until_segment_end(tmp_path):
+    # The video stream (1 s) is shorter than its audio (1.5 s); the PinP must not
+    # vanish for the rest of the segment.
+    from types import SimpleNamespace
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=green:s=160x90:r=24:d=1",
+                    "-f", "lavfi", "-i", "sine=d=1.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)], check=True)
+    Image.new("RGB", (160, 90), "red").save(tmp_path / "page.png")
+    slide = Slide(filename="v.mp4", video_scale=100)
+    ProjectValidator().analyze_material(video, slide)
+    vp = VideoProcessor()
+    model = SimpleNamespace(parameters=ProjectParameters(resolution="160x90", fps=30))
+    out = tmp_path / "seg.mov"
+    vp._overlay_video_on_image(model, tmp_path / "page.png", video, out, "libx264", slide)
+    pixel = subprocess.run(["ffmpeg", "-v", "error", "-sseof", "-0.1", "-i", str(out), "-frames:v", "1",
+                            "-vf", "format=rgb24,crop=1:1:80:45", "-f", "rawvideo", "-"],
+                           capture_output=True, check=True).stdout
+    red, green, _blue = pixel[:3]
+    assert green > 80 and red < 60
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_cover_art_is_not_a_pinp_video(tmp_path):
+    Image.new("RGB", (64, 64), "blue").save(tmp_path / "cover.png")
+    material = tmp_path / "song.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", "-i", str(tmp_path / "cover.png"),
+                    "-map", "0:a", "-map", "1:v", "-c:a", "aac", "-c:v", "mjpeg",
+                    "-disposition:v:0", "attached_pic", str(material)], check=True)
+    slide = Slide(filename="song.mp4")
+    ProjectValidator().analyze_material(material, slide)
+    assert slide.is_video is False
+    assert slide.audio_streams and slide.duration > 0
+
+
+def test_pinp_preview_blends_with_the_slide():
+    slide = Slide(is_video=True, tech_info={'width': 1920, 'height': 1080}, video_scale=50,
+                  video_effects=["Circle"])
+    base = Image.new("RGBA", (192, 108), (255, 0, 0, 255))
+    from ssmm.ui_helpers import _create_preview_image
+    preview = _create_preview_image(base, slide, 1920, 1080)
+    center = preview.getpixel((96, 54))
+    assert center[3] == 255 and center[0] > 100  # blended with the red page, not replaced
+    assert preview.getpixel((96 - 45, 54 - 25)) == (255, 0, 0, 255)  # box corner outside the circle
+
+
+def test_conflicting_effects_are_normalized_on_load(tmp_path, qapp):
+    from types import SimpleNamespace
+    _make_pdf(tmp_path / "deck.pdf", pages=1)
+    (tmp_path / "clip.mp4").write_bytes(b"")
+    (tmp_path / "settings.toml").write_text(
+        'slides = [ { material = "clip.mp4", video_effects = ["Chroma", "Grayscale", "Blur", "Blur", "HFlip"] } ]\n'
+        '[paths]\nproject_folder_is_self = true\n',
+        encoding="utf-8")
+    manager = SettingsManager(main_window=SimpleNamespace(validator=ProjectValidator(), __version__="t"))
+    model = manager.load_from_file(tmp_path / "settings.toml")
+    assert model.slides[0].video_effects == ["Chroma", "HFlip"]
+
+
 def test_malformed_settings_file_loads_with_defaults(tmp_path, qapp):
     from types import SimpleNamespace
     _make_pdf(tmp_path / "deck.pdf", pages=2)
