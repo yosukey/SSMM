@@ -195,11 +195,22 @@ class VerticalScrollArea(QScrollArea):
     def minimumSizeHint(self) -> QSize:
         return QSize(self._content_width(), super().minimumSizeHint().height())
 
+    def scroll_on_wheel_over(self, widget):
+        """Scroll the area when the wheel turns over ``widget`` instead of letting
+        ``widget`` act on it (e.g. a tab bar switching tabs)."""
+        if not hasattr(self, "_wheel_passthrough"):
+            self._wheel_passthrough = set()
+        self._wheel_passthrough.add(widget)
+        widget.installEventFilter(self)
+
     def eventFilter(self, watched, event):
         # The content's preferred width is only final once it is polished and laid
         # out; let the parent layout re-read the hints whenever it changes.
         if watched is self.widget() and event.type() == QEvent.LayoutRequest:
             self.updateGeometry()
+        elif event.type() == QEvent.Wheel and watched in getattr(self, "_wheel_passthrough", ()):
+            self.wheelEvent(event)
+            return True
         return super().eventFilter(watched, event)
 
 
@@ -630,6 +641,9 @@ class Ui_MainWindow(object):
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # Not a Tab stop of its own; Tab already scrolls focused controls into view.
+        left_scroll.setFocusPolicy(Qt.NoFocus)
+        left_scroll.scroll_on_wheel_over(MainWindow.parameters_tabs.tabBar())
         left_scroll.viewport().setAutoFillBackground(False)
         left_container.setAutoFillBackground(False)
 
