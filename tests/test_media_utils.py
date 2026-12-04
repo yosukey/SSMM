@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from ssmm.media_utils import (display_aspect_ratio, format_duration_suffix, has_dar_override,
-                              normalize_rotation, normalize_video_effects, pinp_geometry,
+                              normalize_rotation, normalize_video_effects, pinp_geometry, plays_as_video,
                               quantize_duration, rotation_filters, slide_timeline)
 
 
@@ -85,3 +85,14 @@ def test_normalize_video_effects_applies_dialog_rules():
     assert normalize_video_effects(["Blur", "Blur", "Sepia", "Negative", "Unknown", "None", 3]) == ["Blur", "Sepia"]
     assert normalize_video_effects(["Circle", "Vignette"]) == ["Circle"]
     assert normalize_video_effects("Circle") == []
+
+
+def test_plays_as_video_falls_back_to_extension_only_without_probe_data():
+    def slide(filename, is_video=False, tech_info=None, audio_streams=None):
+        return SimpleNamespace(filename=filename, is_video=is_video, tech_info=tech_info or {},
+                               audio_streams=audio_streams or [])
+    assert plays_as_video(slide("clip.mp4", is_video=True, tech_info={'width': 2}))
+    assert not plays_as_video(slide("voice.mp4", audio_streams=[{'index': 0}]))  # probed audio-only
+    assert plays_as_video(slide("broken.mp4"))  # probing failed
+    assert not plays_as_video(slide("song.mp3"))
+    assert not plays_as_video(slide(None))

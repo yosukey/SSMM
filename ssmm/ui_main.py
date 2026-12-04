@@ -186,7 +186,8 @@ class Ui_MainWindow(object):
         MainWindow.project_folder_label = ClickableLabel("")
         MainWindow.project_folder_label.setObjectName("projectFolderLabel")
         MainWindow.project_folder_label.setWordWrap(False)
-        MainWindow.project_folder_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        # Ignored width: the elided path follows the column width and never widens it.
+        MainWindow.project_folder_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Maximum)
 
         MainWindow.validation_button = QPushButton(MainWindow.tr("Check Files"))
         MainWindow.validation_button.setObjectName("secondaryButton")
@@ -196,7 +197,7 @@ class Ui_MainWindow(object):
         MainWindow.output_folder_label = ClickableLabel("")
         MainWindow.output_folder_label.setObjectName("outputFolderLabel")
         MainWindow.output_folder_label.setWordWrap(False)
-        MainWindow.output_folder_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        MainWindow.output_folder_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Maximum)
 
         MainWindow.preview_button = QPushButton(MainWindow.tr("Create Preview"))
         MainWindow.preview_button.setObjectName("secondaryButton")

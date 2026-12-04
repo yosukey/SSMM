@@ -178,3 +178,16 @@ def format_duration_suffix(total_seconds: float) -> str:
     total = int(round(max(0.0, total_seconds)))
     minutes, secs = divmod(total, 60)
     return f"{minutes}m{secs}s" if minutes > 0 else f"{secs}s"
+
+
+def plays_as_video(slide) -> bool:
+    """Whether a slide's material is treated as video in the UI (player, selection).
+
+    Probed materials follow their streams, so an audio-only .mp4/.mov is audio. When
+    probing failed (no stream information at all), fall back to the file extension.
+    """
+    if slide.is_video:
+        return True
+    if slide.tech_info or slide.audio_streams or not slide.filename:
+        return False
+    return slide.filename.lower().endswith(config.SUPPORTED_VIDEO_FORMATS)

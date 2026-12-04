@@ -25,7 +25,7 @@ from ssmm import config
 from ssmm import pdf_utils
 from ssmm import project_init
 from ssmm.ffmpeg_installer import FFmpegInstaller
-from ssmm.media_utils import format_duration_suffix, slide_timeline
+from ssmm.media_utils import format_duration_suffix, plays_as_video, slide_timeline
 from ssmm.models import (AppState, ProjectModel, ProjectParameters, Slide,
                     ValidationMessages)
 from ssmm.settings_manager import SettingsManager
@@ -1050,6 +1050,10 @@ class MainWindow(QWidget):
             self.progress_dialog.append_log(message)
 
     def on_ffmpeg_install_finished(self, success, message):
+        # After closeEvent the install was killed on purpose; do not report it or
+        # start the encoder test on workers that are already shut down.
+        if self._closing:
+            return
         try:
             if self.progress_dialog:
                 self.progress_dialog._is_running = False
@@ -1678,7 +1682,8 @@ class MainWindow(QWidget):
         if self.installer_thread and self.installer_thread.isRunning():
             # run() blocks in a package-manager subprocess; kill that process so run()
             # returns. terminate() is the last resort, so the QThread is never
-            # destroyed while running (a fatal Qt error on exit).
+            # destroyed while running (a fatal Qt error on exit). The killed install
+            # still reports a failure; on_ffmpeg_install_finished ignores it.
             self.installer_thread.cancel()
             if not self.installer_thread.wait(10000):
                 self.installer_thread.terminate()
@@ -1881,10 +1886,10 @@ class MainWindow(QWidget):
         model = self.slide_table.model()
         
         for i, slide in enumerate(self.project_model.slides):
-            # Classified by the probed streams, so an audio-only .mp4/.mov counts as audio.
+            # An audio-only .mp4/.mov counts as audio.
             is_audio_only = (
                 slide.filename not in (None, config.SILENT_MATERIAL_NAME) and
-                not slide.is_video
+                not plays_as_video(slide)
             )
             if is_audio_only:
                 top_left = model.index(i, 0)

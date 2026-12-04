@@ -14,7 +14,7 @@ from ssmm import config
 from ssmm import theme as app_theme
 from ssmm.models import ProjectModel
 from ssmm.validator import ProjectValidator
-from ssmm.media_utils import find_project_pdf
+from ssmm.media_utils import find_project_pdf, plays_as_video
 from ssmm.ui_helpers import (fitted_page_width, letterbox_pixmap, render_pdf_page_to_pixmap,
                              superimpose_pinp_info, superimpose_watermark)
 from ssmm.ui_main import wrap_cell_widget, ClickableLabel, NoWheelComboBox, NoWheelSpinBox
@@ -169,8 +169,8 @@ class SlideTableManager(QObject):
             )
             return
 
-        # Probed classification: an audio-only .mp4/.mov opens with the waveform view.
-        dialog = MediaPlayerDialog(material_path, slide.is_video, parent=self.table)
+        # An audio-only .mp4/.mov opens with the waveform view.
+        dialog = MediaPlayerDialog(material_path, plays_as_video(slide), parent=self.table)
         dialog.exec()
 
     def _build_slide_table(self):
