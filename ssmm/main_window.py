@@ -1,6 +1,7 @@
 # main_window.py
 import copy
 import datetime
+import html
 import json
 import re
 import threading
@@ -10,7 +11,7 @@ from urllib import request
 from packaging.version import InvalidVersion, parse as parse_version
 from typing import Optional, Callable
 
-from PySide6.QtCore import (QItemSelection, QItemSelectionModel, QObject, Qt,
+from PySide6.QtCore import (QEvent, QItemSelection, QItemSelectionModel, QObject, Qt,
                             QTimer, QUrl, Signal, QStandardPaths)
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QMovie,
                            QPalette, QTextCharFormat, QTextCursor, QShowEvent)
@@ -273,6 +274,14 @@ class MainWindow(QWidget):
         self._sync_model_to_ui()
 
         self.on_state_changed(None, self.state_machine.state)
+
+        for label in (self.project_folder_label, self.output_folder_label):
+            label.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Resize and watched in (self.project_folder_label, self.output_folder_label):
+            UIStateManager.elide_folder_label(watched)
+        return super().eventFilter(watched, event)
 
     def showEvent(self, event: QShowEvent):
         super().showEvent(event)
@@ -572,6 +581,7 @@ class MainWindow(QWidget):
                 self, self.tr("Project Not Found"),
                 self.tr("The project could not be found and will be removed from the recent list:\n\n{0}").format(path_str)
             )
+            app_settings.remove_recent_project(path_str)
             self._rebuild_recent_menu()
             return
         self._start_project_load(path)
@@ -1305,6 +1315,9 @@ class MainWindow(QWidget):
             self.on_transient_worker_busy(
                 self.tr("A background task is still running. Please wait a moment and try again."))
             return
+        # Apply pending edits now; a debounce timer firing during validation would
+        # change the model and the app state while the worker reads them.
+        self._commit_active_editor()
         if not self._check_and_handle_pdf_changes():
             return
 
@@ -1376,7 +1389,7 @@ class MainWindow(QWidget):
         self.write_debug(f"[ERROR] Validation thread failed: {error_message}")
         self.has_validated_once = False
         messages = ValidationMessages()
-        messages.add_project_error(self.tr("Validation failed with an unexpected error: {0}").format(error_message))
+        messages.add_project_error(self.tr("Validation failed with an unexpected error: {0}").format(html.escape(error_message)))
         self.last_validation_messages = messages
         self.validation_results_text.setHtml(messages.assemble_html(theme=self.current_theme))
         self.state_machine.transition_to(AppState.READY_TO_VALIDATE)
@@ -1435,11 +1448,14 @@ class MainWindow(QWidget):
 
         self.video_creation_start_time = time.time()
         self.state_machine.transition_to(AppState.PROCESSING)
-        
-        self.project_model.parameters.filename_input = final_video_path.stem
-        
+
+        # The worker renders a snapshot, so the GUI thread never shares the model
+        # with it, and the resolved file name does not leak into the project.
+        render_model = copy.deepcopy(self.project_model)
+        render_model.parameters.filename_input = final_video_path.stem
+
         is_verbose = self.verbose_debug_checkbox.isChecked()
-        self.worker_manager.start_video_creation(self.project_model, is_verbose)
+        self.worker_manager.start_video_creation(render_model, is_verbose)
 
     def run_preview_generation(self):
         self._flush_pending_edits()
@@ -1469,7 +1485,7 @@ class MainWindow(QWidget):
             
             is_verbose = self.verbose_debug_checkbox.isChecked()
             self.worker_manager.start_preview_creation(
-                self.project_model, selected_slide_index, pdf_path, is_verbose, include_intervals
+                copy.deepcopy(self.project_model), selected_slide_index, pdf_path, is_verbose, include_intervals
             )
 
     def cancel_video_creation(self):
@@ -1630,7 +1646,7 @@ class MainWindow(QWidget):
         is_processing = current_state in [
             AppState.PROCESSING, AppState.VALIDATING, AppState.CHECKING_ENCODERS,
             AppState.CANCELLING, AppState.LOADING_PROJECT
-        ]
+        ] or bool(self.installer_thread and self.installer_thread.isRunning())
 
         if is_processing:
             reply = QMessageBox.question(
@@ -1660,11 +1676,11 @@ class MainWindow(QWidget):
         self.worker_manager.shutdown_transient_worker()
 
         if self.installer_thread and self.installer_thread.isRunning():
-            # run() blocks in a package-manager subprocess, so quit() cannot stop it.
-            # Fall back to terminate() so the QThread is not destroyed while running
-            # (which would abort the process with a fatal Qt error on exit).
-            self.installer_thread.quit()
-            if not self.installer_thread.wait(5000):
+            # run() blocks in a package-manager subprocess; kill that process so run()
+            # returns. terminate() is the last resort, so the QThread is never
+            # destroyed while running (a fatal Qt error on exit).
+            self.installer_thread.cancel()
+            if not self.installer_thread.wait(10000):
                 self.installer_thread.terminate()
                 self.installer_thread.wait()
 
@@ -1718,7 +1734,7 @@ class MainWindow(QWidget):
         default_color = self.debug_text.palette().color(QPalette.ColorRole.Text)
         ffmpeg_color = QColor("grey")
 
-        is_verbose_log = text.strip().startswith(('[DEBUG]', '[STATE_TRANSITION]'))
+        is_verbose_log = source == 'verbose_app' or text.strip().startswith(('[DEBUG]', '[STATE_TRANSITION]'))
         if (source == 'ffmpeg' or is_verbose_log) and not self.verbose_debug_checkbox.isChecked():
             return
 
@@ -1865,10 +1881,10 @@ class MainWindow(QWidget):
         model = self.slide_table.model()
         
         for i, slide in enumerate(self.project_model.slides):
+            # Classified by the probed streams, so an audio-only .mp4/.mov counts as audio.
             is_audio_only = (
-                slide.filename is not None and
-                not slide.is_video and
-                slide.filename.lower().endswith(config.SUPPORTED_AUDIO_FORMATS)
+                slide.filename not in (None, config.SILENT_MATERIAL_NAME) and
+                not slide.is_video
             )
             if is_audio_only:
                 top_left = model.index(i, 0)

@@ -169,8 +169,8 @@ class SlideTableManager(QObject):
             )
             return
 
-        is_video = slide.is_video or slide.filename.lower().endswith(config.SUPPORTED_VIDEO_FORMATS)
-        dialog = MediaPlayerDialog(material_path, is_video, parent=self.table)
+        # Probed classification: an audio-only .mp4/.mov opens with the waveform view.
+        dialog = MediaPlayerDialog(material_path, slide.is_video, parent=self.table)
         dialog.exec()
 
     def _build_slide_table(self):

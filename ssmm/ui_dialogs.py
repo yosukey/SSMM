@@ -1,5 +1,6 @@
 # ui_dialogs.py
 import base64
+import html
 import subprocess
 import threading
 import imagehash
@@ -302,9 +303,9 @@ class PageMappingDialog(QDialog):
             material_type, material_name = self._get_material_display_info(old_slide)
             
             # Update info text
-            info_html = f"<b>{material_type}</b>"
+            info_html = f"<b>{html.escape(material_type)}</b>"
             if material_name:
-                info_html += f":<br>{material_name}"
+                info_html += f":<br>{html.escape(material_name)}"
             source_info_label.setText(info_html)
 
             # Update source thumbnail

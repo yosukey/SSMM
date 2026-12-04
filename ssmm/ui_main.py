@@ -3,8 +3,9 @@ from PySide6.QtWidgets import (QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
                                QTextEdit, QComboBox, QSpinBox, QCheckBox,
                                QSizePolicy, QFormLayout, QLineEdit, QProgressBar,
                                QTabWidget, QWidget, QTableWidget, QSpacerItem,
-                               QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame)
-from PySide6.QtCore import Qt, Signal, QSize
+                               QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame,
+                               QScrollArea)
+from PySide6.QtCore import QEvent, Qt, Signal, QSize
 from PySide6.QtGui import QPainter, QPalette
 
 from ssmm import config
@@ -152,11 +153,34 @@ def step_header_row(badge: QLabel, title_label: QLabel, trailing: QWidget | None
     return row
 
 
+class VerticalScrollArea(QScrollArea):
+    """Scrolls vertically only and keeps its content at the content's preferred width."""
+
+    def _content_width(self) -> int:
+        widget = self.widget()
+        if widget is None:
+            return 0
+        return widget.sizeHint().width() + self.verticalScrollBar().sizeHint().width() + 2 * self.frameWidth()
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._content_width(), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self._content_width(), super().minimumSizeHint().height())
+
+    def eventFilter(self, watched, event):
+        # The content's preferred width is only final once it is polished and laid
+        # out; let the parent layout re-read the hints whenever it changes.
+        if watched is self.widget() and event.type() == QEvent.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
+
+
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         title_version = f"v{MainWindow.__version__}" if MainWindow.__version__ != 'local-dev' else MainWindow.__version__
         MainWindow.setWindowTitle(f"Simple Slideshow Movie Maker {title_version}")
-        MainWindow.setMinimumSize(1200, 870)
+        MainWindow.setMinimumSize(1200, 600)
 
         MainWindow.select_project_folder_button = QPushButton(MainWindow.tr("Browse..."))
         MainWindow.project_folder_label = ClickableLabel("")
@@ -563,9 +587,22 @@ class Ui_MainWindow(object):
         right_layout.addWidget(MainWindow.status_label)
         right_layout.addWidget(MainWindow.tabs)
 
+        # The step column scrolls when the window is shorter than its content
+        # (e.g. 1366x768 screens or 150% scaling), so Step 5 stays reachable.
+        left_container = QWidget()
+        left_container.setLayout(left_layout)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_scroll = VerticalScrollArea()
+        left_scroll.setWidget(left_container)
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFrameShape(QFrame.NoFrame)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_scroll.viewport().setAutoFillBackground(False)
+        left_container.setAutoFillBackground(False)
+
         # -- Main Layout --
         main_layout = QHBoxLayout()
-        main_layout.addLayout(left_layout, stretch=1)
+        main_layout.addWidget(left_scroll, stretch=1)
         main_layout.addLayout(right_layout, stretch=4)
         MainWindow.setLayout(main_layout)
 
