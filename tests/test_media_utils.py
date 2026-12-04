@@ -96,3 +96,12 @@ def test_plays_as_video_falls_back_to_extension_only_without_probe_data():
     assert plays_as_video(slide("broken.mp4"))  # probing failed
     assert not plays_as_video(slide("song.mp3"))
     assert not plays_as_video(slide(None))
+
+
+def test_alpha_pixel_formats():
+    from ssmm.media_utils import has_alpha_pix_fmt
+    for fmt in ("yuva420p", "yuva444p12le", "gbrap", "ya8", "argb", "rgba64le", "bgra", "pal8",
+                "uyva", "vuya", "ayuv64le"):
+        assert has_alpha_pix_fmt(fmt), fmt
+    for fmt in ("yuv420p", "yuyv422", "uyvy422", "rgb24", "bgr0", "gbrp", "gray", None):
+        assert not has_alpha_pix_fmt(fmt), fmt

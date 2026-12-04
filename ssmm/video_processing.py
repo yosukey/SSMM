@@ -839,7 +839,10 @@ class VideoProcessor(QObject):
             # FFmpeg would convert with BT.601.
             filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,"
                            f"scale={cls._RGB_TO_BT709},format={yuv}")
-        elif "Negative" in effects: filters.append("negate")
+        elif "Negative" in effects:
+            # Inverted within the limited range, so black becomes legal white and
+            # neutral grey stays neutral.
+            filters.append("lutyuv=y=negval:u=negval:v=negval")
 
         if "Circle" in effects:
             # Inscribed circle; the planes are copied and only the alpha plane is computed.

@@ -1084,3 +1084,21 @@ def test_step_column_scrolls_to_focus_coming_from_outside(qapp):
     qapp.processEvents()
     assert area.verticalScrollBar().value() == 0
     window.deleteLater()
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("args, name", [
+    (["-c:v", "qtrle", "-pix_fmt", "rgb24"], "n.mov"),
+    (["-c:v", "libx264", "-pix_fmt", "yuv420p"], "n.mp4"),
+])
+def test_negative_stays_within_the_limited_range(tmp_path, args, name):
+    frame = Image.new("RGB", (640, 360), (255, 255, 255))
+    frame.paste((128, 128, 128), (0, 120, 640, 240))
+    frame.paste((0, 0, 0), (0, 240, 640, 360))
+    frame.save(tmp_path / "n.png")
+    video = _encode(tmp_path, name, tmp_path / "n.png", args)
+    out, _ = _render_pinp(tmp_path, video, "640x360", video_scale=100, video_effects=["Negative"])
+    pixel = _first_frame_rgb(out, 640, 360)
+    assert _near(pixel(320, 60), (0, 0, 0), 3), pixel(320, 60)
+    assert _near(pixel(320, 180), (127, 127, 127), 4), pixel(320, 180)
+    assert _near(pixel(320, 300), (255, 255, 255), 3), pixel(320, 300)

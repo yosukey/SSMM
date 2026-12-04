@@ -264,5 +264,6 @@ def has_alpha_pix_fmt(pix_fmt) -> bool:
     """Whether this FFmpeg pixel format carries an alpha channel."""
     if not isinstance(pix_fmt, str):
         return False
-    return (pix_fmt.startswith(('yuva', 'gbrap', 'ya', 'argb', 'abgr', 'rgba', 'bgra'))
+    return (pix_fmt.startswith(('yuva', 'gbrap', 'ya', 'argb', 'abgr', 'rgba', 'bgra',
+                                'uyva', 'vuya', 'ayuv'))
             or pix_fmt == 'pal8')
