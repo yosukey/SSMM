@@ -23,7 +23,8 @@ from ssmm.utils import get_ffprobe_path
 from ssmm.ffmpeg_builder import FFmpegCommandBuilder
 from ssmm.media_utils import (find_project_pdf, pinp_geometry, quantize_duration,
                               rotation_filters, slide_timeline, source_color_matrix,
-                              chroma_key_filter, has_alpha_pix_fmt, is_rgb_pix_fmt)
+                              chroma_key_filter, has_alpha_pix_fmt, is_paletted_pix_fmt,
+                              is_rgb_pix_fmt)
 from ssmm.slide_processor import SlideJob, SlideProcessorFactory
 from ssmm.watermark import render_watermark_overlay
 
@@ -786,18 +787,23 @@ class VideoProcessor(QObject):
         pix_fmt = slide.tech_info.get('pix_fmt')
         keep_alpha = has_alpha_pix_fmt(pix_fmt) or "Chroma" in effects
         rgb, yuv = ("rgba", "yuva420p") if keep_alpha else ("rgb24", "yuv420p")
+        # The key works on full chroma resolution, so fine detail is not keyed away.
+        source_yuv = "yuva444p" if "Chroma" in effects else yuv
         if is_rgb_pix_fmt(pix_fmt):
             # RGB-coded video: convert it explicitly, since an automatic conversion
-            # would use BT.601.
+            # would use BT.601. swscale converts palettes with BT.601 whatever the
+            # options, so they are expanded to RGB first.
             matrix = 'bt709'
-            filters.append(f"scale={cls._RGB_TO_BT709},format={yuv}")
+            if is_paletted_pix_fmt(pix_fmt):
+                filters.append(f"format={rgb}")
+            filters.append(f"scale={cls._RGB_TO_BT709},format={source_yuv}")
         else:
             matrix = source_color_matrix(slide.tech_info)
 
         if "Chroma" in effects:
             # Key at source resolution, where the green edges are sharpest. The key is
             # computed for limited range, so full-range video is converted first.
-            filters.append("scale=out_range=tv,format=yuva420p")
+            filters.append("scale=out_range=tv,format=yuva444p")
             filters.append(chroma_key_filter(matrix))
             # Remove the green spill in RGB, then convert to BT.709.
             filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=gbrap")
@@ -813,8 +819,8 @@ class VideoProcessor(QObject):
                            f"scale={cls._RGB_TO_BT709},format={yuv}")
         # Each branch above ends in an explicit YUV format: without it, format
         # negotiation would let the scale convert straight to RGB for an RGB-only
-        # effect (Sepia) using BT.601. scale does not update the frame's color tags;
-        # the automatic YUV-to-RGB conversion for such effects reads them.
+        # effect (Sepia) using BT.601. scale does not update the frame's colorspace
+        # tag; the automatic YUV-to-RGB conversion for such effects reads it.
         filters.append("setparams=colorspace=bt709:range=tv,setsar=1")
 
         if "HFlip" in effects: filters.append("hflip")
@@ -826,16 +832,22 @@ class VideoProcessor(QObject):
             filters.append(f"scale={max(1, width // 16)}:{max(1, height // 16)},"
                            f"scale={width}:{height}:flags=neighbor")
 
-        if "Grayscale" in effects: filters.append("format=gray")
+        # The effects below keep the alpha of transparent sources.
+        if "Grayscale" in effects: filters.append("hue=s=0")
         elif "Sepia" in effects: filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131")
         elif "Negative" in effects: filters.append("negate")
 
         if "Circle" in effects:
             # Inscribed circle; the planes are copied and only the alpha plane is computed.
             filters.append("format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':"
-                           "a='if(lt(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),255,0)'")
+                           "a='if(lt(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),alpha(X,Y),0)'")
         elif "Vignette" in effects:
-            filters.append("vignette")
+            if keep_alpha:
+                # vignette has no alpha formats; the alpha plane goes around it.
+                filters.append("split[vig_c][vig_a];[vig_a]alphaextract[vig_m];"
+                               "[vig_c]vignette[vig_v];[vig_v][vig_m]alphamerge")
+            else:
+                filters.append("vignette")
         return filters
 
     def _overlay_video_on_image(self, model, image, video, output, codec, slide: Slide):

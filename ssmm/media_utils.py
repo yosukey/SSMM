@@ -252,6 +252,14 @@ def is_rgb_pix_fmt(pix_fmt) -> bool:
     return isinstance(pix_fmt, str) and pix_fmt.startswith(_RGB_PIX_FMT_PREFIXES)
 
 
+_PALETTED_PIX_FMTS = {'pal8', 'rgb8', 'bgr8', 'rgb4', 'bgr4', 'rgb4_byte', 'bgr4_byte'}
+
+
+def is_paletted_pix_fmt(pix_fmt) -> bool:
+    """Whether swscale converts this RGB format through a palette (always with BT.601)."""
+    return pix_fmt in _PALETTED_PIX_FMTS
+
+
 def has_alpha_pix_fmt(pix_fmt) -> bool:
     """Whether this FFmpeg pixel format carries an alpha channel."""
     if not isinstance(pix_fmt, str):

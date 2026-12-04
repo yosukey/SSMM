@@ -971,3 +971,63 @@ def test_chroma_key_on_rgb_source(tmp_path):
     pixel = _first_frame_rgb(out, 640, 360)
     assert _near(pixel(40, 40), (255, 0, 255)), pixel(40, 40)
     assert _near(pixel(320, 180), (0xF1, 0xC2, 0x7D)), pixel(320, 180)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("args, name", [
+    (["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv444p", "-colorspace", "bt709",
+      "-c:v", "libx264", "-qp", "0"], "hair.mp4"),
+    (["-c:v", "qtrle", "-pix_fmt", "rgb24"], "hair.mov"),
+])
+def test_chroma_key_keeps_thin_lines(tmp_path, args, name):
+    # A 2-pixel skin-tone line on a green screen stays opaque when the source has
+    # full chroma resolution.
+    frame = Image.new("RGB", (640, 360), (0x00, 0xB1, 0x40))
+    frame.paste((0xF1, 0xC2, 0x7D), (0, 181, 640, 183))
+    frame.save(tmp_path / "hair.png")
+    video = _encode(tmp_path, name, tmp_path / "hair.png", args)
+    out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100,
+                          video_effects=["Chroma"])
+    pixel = _first_frame_rgb(out, 640, 360)
+    assert _near(pixel(320, 100), (255, 0, 255)), pixel(320, 100)
+
+    def luma(rgb):
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    # Luma, since the 4:2:0 output mixes the line's chroma with the next row's.
+    for y in (181, 182):
+        assert abs(luma(pixel(320, y)) - luma((0xF1, 0xC2, 0x7D))) < 15, pixel(320, y)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+def test_paletted_source_is_converted_with_bt709(tmp_path):
+    Image.new("RGB", (640, 360), (200, 80, 48)).convert("P", palette=Image.Palette.ADAPTIVE).save(tmp_path / "c.png")
+    video = _encode(tmp_path, "c.mov", tmp_path / "c.png", ["-c:v", "png"])
+    out, slide = _render_pinp(tmp_path, video, "640x360", video_scale=100)
+    assert slide.tech_info["pix_fmt"] == "pal8"
+    pixel = _first_frame_rgb(out, 640, 360)(320, 180)
+    assert _near(pixel, (200, 80, 48), 3), pixel
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("effects", [["Grayscale"], ["Vignette"], ["Circle"]])
+def test_effects_keep_the_alpha_of_transparent_sources(tmp_path, effects):
+    frame = Image.new("RGBA", (640, 360), (0, 0, 0, 0))
+    frame.paste((200, 200, 200, 255), (220, 130, 420, 230))
+    frame.save(tmp_path / "alpha.png")
+    video = _encode(tmp_path, "alpha.mov", tmp_path / "alpha.png", ["-c:v", "qtrle", "-pix_fmt", "argb"])
+    out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100,
+                          video_effects=effects)
+    pixel = _first_frame_rgb(out, 640, 360)
+    assert _near(pixel(180, 180), (255, 0, 255)), pixel(180, 180)   # transparent, inside the circle
+    assert _near(pixel(320, 180), (200, 200, 200), 10), pixel(320, 180)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("effect", ["Grayscale", "Vignette", "Circle"])
+def test_chroma_key_survives_other_effects(tmp_path, effect):
+    Image.new("RGB", (640, 360), (0x00, 0xB1, 0x40)).save(tmp_path / "g.png")
+    video = _encode(tmp_path, "g.mp4", tmp_path / "g.png", ["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+    out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100,
+                          video_effects=["Chroma", effect])
+    pixel = _first_frame_rgb(out, 640, 360)
+    assert _near(pixel(320, 180), (255, 0, 255)), pixel(320, 180)
