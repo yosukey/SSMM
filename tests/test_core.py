@@ -607,7 +607,7 @@ def test_signal_emit_keeps_bool_refcount(qapp):
     assert sys.getrefcount(True) >= before - 5
 
 
-# --- review follow-ups -------------------------------------------------------
+# --- encoding, colour and validation -----------------------------------------
 
 def test_cbr_pins_the_rate_and_videotoolbox_quality_stays_in_range():
     vp = VideoProcessor()
@@ -1009,7 +1009,8 @@ def test_paletted_source_is_converted_with_bt709(tmp_path):
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
-@pytest.mark.parametrize("effects", [["Grayscale"], ["Vignette"], ["Circle"]])
+@pytest.mark.parametrize("effects", [["Grayscale"], ["Vignette"], ["Circle"], ["Vignette", "Sepia"],
+                                     ["Vignette", "Pixelate"], ["Vignette", "Grayscale", "Pixelate"]])
 def test_effects_keep_the_alpha_of_transparent_sources(tmp_path, effects):
     frame = Image.new("RGBA", (640, 360), (0, 0, 0, 0))
     frame.paste((200, 200, 200, 255), (220, 130, 420, 230))
@@ -1018,8 +1019,8 @@ def test_effects_keep_the_alpha_of_transparent_sources(tmp_path, effects):
     out, _ = _render_pinp(tmp_path, video, "640x360", page_color=(255, 0, 255), video_scale=100,
                           video_effects=effects)
     pixel = _first_frame_rgb(out, 640, 360)
-    assert _near(pixel(180, 180), (255, 0, 255)), pixel(180, 180)   # transparent, inside the circle
-    assert _near(pixel(320, 180), (200, 200, 200), 10), pixel(320, 180)
+    assert _near(pixel(180, 180), (255, 0, 255), 10), pixel(180, 180)   # transparent, inside the circle
+    assert not _near(pixel(320, 180), (255, 0, 255), 60), pixel(320, 180)
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
@@ -1031,3 +1032,46 @@ def test_chroma_key_survives_other_effects(tmp_path, effect):
                           video_effects=["Chroma", effect])
     pixel = _first_frame_rgb(out, 640, 360)
     assert _near(pixel(320, 180), (255, 0, 255)), pixel(320, 180)
+
+
+def test_install_dialog_ignores_escape_while_running(qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from ssmm.ui_dialogs import InstallProgressDialog
+    dialog = InstallProgressDialog()
+    dialog.show()
+    QTest.keyClick(dialog, Qt.Key_Escape)
+    assert dialog.isVisible()
+    dialog._is_running = False
+    QTest.keyClick(dialog, Qt.Key_Escape)
+    assert not dialog.isVisible()
+    dialog.deleteLater()
+
+
+def test_step_column_scrolls_to_focus_coming_from_outside(qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+    from ssmm.ui_main import VerticalScrollArea
+    window = QWidget()
+    content = QWidget()
+    column = QVBoxLayout(content)
+    edits = [QLineEdit() for _ in range(30)]
+    for edit in edits:
+        column.addWidget(edit)
+    area = VerticalScrollArea()
+    area.setWidget(content)
+    area.setWidgetResizable(True)
+    area.setFocusPolicy(Qt.NoFocus)
+    outside = QLineEdit()
+    row = QHBoxLayout(window)
+    row.addWidget(area)
+    row.addWidget(outside)
+    window.resize(400, 200)
+    window.show()
+    window.activateWindow()
+    outside.setFocus()
+    edits[-1].setFocus()
+    qapp.processEvents()
+    top = edits[-1].mapTo(area.viewport(), edits[-1].rect().topLeft()).y()
+    assert 0 <= top and top + edits[-1].height() <= area.viewport().height()
+    window.deleteLater()

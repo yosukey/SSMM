@@ -1034,6 +1034,11 @@ class MainWindow(QWidget):
             self.run_ffmpeg_installation()
 
     def run_ffmpeg_installation(self):
+        if self.installer_thread is not None and self.installer_thread.isRunning():
+            # An install is already running; bring its dialog back instead.
+            self.progress_dialog.show()
+            self.progress_dialog.raise_()
+            return
         # The dialog is parented to the window, so closing it does not free it;
         # release the previous one explicitly.
         if self.progress_dialog is not None:
@@ -1873,7 +1878,7 @@ class MainWindow(QWidget):
         model = self.slide_table.model()
 
         for i, slide in enumerate(self.project_model.slides):
-            if slide.is_video:
+            if plays_as_video(slide):
                 top_left = model.index(i, 0)
                 bottom_right = model.index(i, self.slide_table.columnCount() - 1)
                 selection.select(top_left, bottom_right)

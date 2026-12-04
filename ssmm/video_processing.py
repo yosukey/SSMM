@@ -834,7 +834,11 @@ class VideoProcessor(QObject):
 
         # The effects below keep the alpha of transparent sources.
         if "Grayscale" in effects: filters.append("hue=s=0")
-        elif "Sepia" in effects: filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131")
+        elif "Sepia" in effects:
+            # colorchannelmixer works in RGB; convert back explicitly, since older
+            # FFmpeg would convert with BT.601.
+            filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,"
+                           f"scale={cls._RGB_TO_BT709},format={yuv}")
         elif "Negative" in effects: filters.append("negate")
 
         if "Circle" in effects:
@@ -844,7 +848,9 @@ class VideoProcessor(QObject):
         elif "Vignette" in effects:
             if keep_alpha:
                 # vignette has no alpha formats; the alpha plane goes around it.
-                filters.append("split[vig_c][vig_a];[vig_a]alphaextract[vig_m];"
+                # The format is pinned so that a preceding RGB effect (Sepia) cannot
+                # leave the split without an alpha plane.
+                filters.append("format=yuva420p,split[vig_c][vig_a];[vig_a]alphaextract[vig_m];"
                                "[vig_c]vignette[vig_v];[vig_v][vig_m]alphamerge")
             else:
                 filters.append("vignette")

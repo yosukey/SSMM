@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
                                QSizePolicy, QFormLayout, QLineEdit, QProgressBar,
                                QTabWidget, QWidget, QTableWidget, QSpacerItem,
                                QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame,
-                               QScrollArea)
+                               QScrollArea, QApplication)
 from PySide6.QtCore import QEvent, Qt, Signal, QSize
 from PySide6.QtGui import QPainter, QPalette
 
@@ -181,7 +181,20 @@ def step_header_row(badge: QLabel, title_label: QLabel, trailing: QWidget | None
 
 
 class VerticalScrollArea(QScrollArea):
-    """Scrolls vertically only and keeps its content at the content's preferred width."""
+    """Scrolls vertically only and keeps its content at the content's preferred width.
+
+    A control inside it that gets the keyboard focus is scrolled into view, also when
+    the focus comes from outside the area.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        QApplication.instance().focusChanged.connect(self._show_focused)
+
+    def _show_focused(self, _old, new):
+        widget = self.widget()
+        if new is not None and widget is not None and widget.isAncestorOf(new):
+            self.ensureWidgetVisible(new)
 
     def _content_width(self) -> int:
         widget = self.widget()
@@ -641,7 +654,7 @@ class Ui_MainWindow(object):
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        # Not a Tab stop of its own; Tab already scrolls focused controls into view.
+        # Not a Tab stop of its own; it scrolls focused controls into view.
         left_scroll.setFocusPolicy(Qt.NoFocus)
         left_scroll.scroll_on_wheel_over(MainWindow.parameters_tabs.tabBar())
         left_scroll.viewport().setAutoFillBackground(False)

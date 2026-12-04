@@ -54,6 +54,11 @@ class InstallProgressDialog(QDialog):
         else:
             super().closeEvent(event)
 
+    def reject(self):
+        # Escape must not hide the dialog while the install runs.
+        if not self._is_running:
+            super().reject()
+
 class SelectSlideDialog(QDialog):
     def __init__(self, max_slides, parent=None):
         super().__init__(parent)
