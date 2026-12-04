@@ -1073,7 +1073,7 @@ class MainWindow(QWidget):
                 self.state_machine.transition_to(AppState.ERROR)
             else:
                 # A cancel by the user needs no error report.
-                if not (self.installer_thread and self.installer_thread.canceled):
+                if not (self.installer_thread and self.installer_thread.was_canceled):
                     QMessageBox.critical(self, self.tr("Failed"), message)
                 self.state_machine.transition_to(AppState.ERROR)
 
@@ -1698,6 +1698,10 @@ class MainWindow(QWidget):
             if not self.installer_thread.wait(10000):
                 self.installer_thread.terminate()
                 self.installer_thread.wait()
+        if self.progress_dialog is not None:
+            # Its result is ignored while closing, so close the dialog here.
+            self.progress_dialog._is_running = False
+            self.progress_dialog.close()
 
         self.worker_manager.shutdown_persistent_workers()
 

@@ -777,13 +777,21 @@ class VideoProcessor(QObject):
         """
         effects = slide.video_effects
         filters = []
+        pix_fmt = slide.tech_info.get('pix_fmt')
+        if (slide.tech_info.get('color_range') == 'pc' and isinstance(pix_fmt, str)
+                and not is_rgb_pix_fmt(pix_fmt) and not pix_fmt.startswith('yuvj')):
+            # Full-range YUV is brought to limited range first, from the probed range:
+            # older FFmpeg ignores the frame's range for high-bit-depth video, and a
+            # conversion it inserts on its own (e.g. for rotation) would drop it.
+            # (yuvj formats carry their range in the format itself.)
+            filters.append("scale=in_range=pc:out_range=tv")
+        if slide.tech_info.get('is_interlaced'):
+            filters.append("yadif")
         # FFmpeg rebases the file to its earliest stream. When the video starts later
         # (e.g. behind encoder-delayed audio), repeat its first frame from t=0 so the
         # PinP is visible from the first output frame without shifting A/V sync.
         # Rounding up shows each frame from the first output frame at or after its
         # timestamp, as overlay does for any other input.
-        if slide.tech_info.get('is_interlaced'):
-            filters.append("yadif")
         start_offset = slide.tech_info.get('start_offset') or 0
         if isinstance(start_offset, (int, float)) and start_offset > 0:
             filters.append(f"fps=fps={fps}:start_time=0:round=up")
@@ -792,7 +800,6 @@ class VideoProcessor(QObject):
 
         # Everything below ends in limited-range BT.709 YUV, the format the slides use.
         # Transparent sources (e.g. QuickTime Animation, PNG) keep their alpha.
-        pix_fmt = slide.tech_info.get('pix_fmt')
         keep_alpha = has_alpha_pix_fmt(pix_fmt) or "Chroma" in effects
         rgb, yuv = ("rgba", "yuva420p") if keep_alpha else ("rgb24", "yuv420p")
         # The key works on full chroma resolution, so fine detail is not keyed away.
@@ -805,29 +812,25 @@ class VideoProcessor(QObject):
             if is_paletted_pix_fmt(pix_fmt):
                 filters.append(f"format={rgb}")
             filters.append(f"scale={cls._RGB_TO_BT709},format={source_yuv}")
-            in_range = ""
         else:
             matrix = source_color_matrix(slide.tech_info)
-            # The probed range is passed on, since older FFmpeg ignores the frame's
-            # range for high-bit-depth full-range video.
-            in_range = ":in_range=pc" if slide.tech_info.get('color_range') == 'pc' else ""
 
         if "Chroma" in effects:
             # Key at source resolution, where the green edges are sharpest. The key is
             # computed for limited range, so full-range video is converted first.
-            filters.append(f"scale=out_range=tv{in_range},format=yuva444p")
+            filters.append("scale=out_range=tv,format=yuva444p")
             filters.append(chroma_key_filter(matrix))
             # Remove the green spill in RGB, then convert to BT.709.
             filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=gbrap")
             filters.append(cls._GREEN_SPILL_LIMITER)
             filters.append(f"scale={cls._RGB_TO_BT709},format=yuva420p")
         elif matrix == 'bt709':
-            filters.append(f"scale={width}:{height}:out_range=tv{in_range},format={yuv}")
+            filters.append(f"scale={width}:{height}:out_range=tv,format={yuv}")
         else:
             # Other matrices (SD video is usually BT.601) are converted through RGB:
             # swscale's direct YUV-to-YUV matrix conversion is inexact for some
             # scaling ratios.
-            filters.append(f"scale={width}:{height}:in_color_matrix={matrix}{in_range},format={rgb},"
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
                            f"scale={cls._RGB_TO_BT709},format={yuv}")
         # Each branch above ends in an explicit YUV format: without it, format
         # negotiation would let the scale convert straight to RGB for an RGB-only

@@ -1110,30 +1110,62 @@ def test_negative_stays_within_the_limited_range(tmp_path, args, name):
     assert _near(pixel(320, 300), (255, 255, 255), 3), pixel(320, 300)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the package manager")
-def test_canceled_install_stops_and_reports_it(qapp, tmp_path, monkeypatch):
-    import time
+def _fake_brew_installer(tmp_path, monkeypatch, script):
     import types
     import ssmm.ffmpeg_installer as installer_module
     fake = tmp_path / "brew"
-    fake.write_text("#!/bin/sh\necho installing\nexec sleep 30\n")
+    fake.write_text("#!/bin/sh\n" + script)
     fake.chmod(0o755)
     monkeypatch.setattr(installer_module, "platform", types.SimpleNamespace(system=lambda: "Darwin"))
     monkeypatch.setattr(installer_module.FFmpegInstaller, "_get_tool_executable_path", lambda self, name: str(fake))
     installer = installer_module.FFmpegInstaller()
     results = []
     installer.install_finished.connect(lambda ok, message: results.append((ok, message)))
+    return installer, results
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the package manager")
+def test_canceled_install_stops_and_reports_it(qapp, tmp_path, monkeypatch):
+    import time
+    # The package manager starts a process that keeps its output pipe open.
+    child_pid_file = tmp_path / "child.pid"
+    installer, results = _fake_brew_installer(
+        tmp_path, monkeypatch, f"echo installing\nsleep 30 &\necho $! > {child_pid_file}\nwait\n")
     installer.start()
     deadline = time.monotonic() + 5
-    while installer._process is None and time.monotonic() < deadline:
+    while not child_pid_file.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
+    time.sleep(0.1)
     start = time.monotonic()
     installer.cancel()
     assert installer.wait(5000)
     qapp.processEvents()
     assert time.monotonic() - start < 3
-    assert installer.canceled
+    assert installer.was_canceled
     assert results and results[0][0] is False and "canceled" in results[0][1]
+    # The started process is gone too (or a zombie, where nothing reaps orphans).
+    status = Path(f"/proc/{int(child_pid_file.read_text())}/status")
+    time.sleep(0.2)
+    if status.exists():
+        assert "zombie" in status.read_text()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the package manager")
+def test_cancel_after_a_finished_install_keeps_the_success(qapp, tmp_path, monkeypatch):
+    import subprocess as sp
+    import ssmm.ffmpeg_installer as installer_module
+    installer, results = _fake_brew_installer(tmp_path, monkeypatch, "echo done\nexit 0\n")
+
+    class LateCancelPopen(sp.Popen):
+        def wait(self, *args, **kwargs):
+            code = super().wait(*args, **kwargs)
+            installer.cancel()   # the user clicks Cancel just as it finishes
+            return code
+    monkeypatch.setattr(installer_module.subprocess, "Popen", LateCancelPopen)
+    installer.start()
+    assert installer.wait(5000)
+    qapp.processEvents()
+    assert results == [(True, results[0][1])] and not installer.was_canceled
 
 
 def test_effects_button_label_follows_the_checkbox(qapp, monkeypatch):
@@ -1194,6 +1226,30 @@ def test_full_range_yuv_passes_its_range_to_scale():
             slide.tech_info = {"pix_fmt": "yuv420p10le", "color_range": "pc", "color_space": color_space}
             chain = ",".join(VideoProcessor._pinp_video_filters(slide, 320, 180))
             assert "in_range=pc" in chain, (effects, color_space)
-    slide = Slide(filename="v.mov")
-    slide.tech_info = {"pix_fmt": "rgb24", "color_range": "pc"}
-    assert "in_range" not in ",".join(VideoProcessor._pinp_video_filters(slide, 320, 180))
+    for pix_fmt in ("rgb24", "yuvj420p"):   # RGB has no range; yuvj carries its own
+        slide = Slide(filename="v.mov")
+        slide.tech_info = {"pix_fmt": pix_fmt, "color_range": "pc"}
+        assert "in_range" not in ",".join(VideoProcessor._pinp_video_filters(slide, 320, 180))
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("pix_fmt", ["yuv422p", "yuv422p10le", "yuvj420p"])
+def test_rotated_full_range_video_keeps_its_levels(tmp_path, pix_fmt):
+    frame = Image.new("RGB", (320, 240), (0, 0, 0))
+    frame.paste((200, 100, 50), (0, 80, 320, 160))
+    frame.paste((255, 255, 255), (0, 160, 320, 240))
+    frame.save(tmp_path / "bars.png")
+    encoded = _encode(tmp_path, "bars.mp4", tmp_path / "bars.png",
+                      ["-vf", f"scale=out_color_matrix=bt709:out_range=pc,format={pix_fmt}",
+                       "-colorspace", "bt709", "-color_range", "pc", "-c:v", "libx264"])
+    video = tmp_path / "rot.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(encoded),
+                    "-c", "copy", str(video)], check=True)
+    out, slide = _render_pinp(tmp_path, video, "320x320", video_scale=100)
+    assert slide.tech_info["color_range"] == "pc"
+    pixel = _first_frame_rgb(out, 320, 320)
+    # Rotated 90 degrees counter-clockwise: the bars now run from left to right.
+    left, middle, right = pixel(160 - 100, 160), pixel(160, 160), pixel(160 + 100, 160)
+    colors = sorted([left, middle, right])
+    assert _near(colors[0], (0, 0, 0), 4) and _near(colors[2], (255, 255, 255), 4), (left, middle, right)
+    assert _near(colors[1], (200, 100, 50), 6), (left, middle, right)

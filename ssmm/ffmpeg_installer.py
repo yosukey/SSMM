@@ -1,11 +1,16 @@
 # ffmpeg_installer.py
 import os
 import platform
+import signal
 import subprocess
 import threading
 from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 from ssmm import config
+
+class InstallCanceled(RuntimeError):
+    pass
+
 
 class FFmpegInstaller(QThread):
     log_message = Signal(str)
@@ -18,21 +23,42 @@ class FFmpegInstaller(QThread):
         self._lock = threading.Lock()
         self._process: subprocess.Popen | None = None
         self._canceled = False
-
-    @property
-    def canceled(self) -> bool:
-        return self._canceled
+        # Whether the reported result is a cancel; set before install_finished.
+        self.was_canceled = False
 
     def cancel(self):
-        """Kill the running package-manager process (callable from any thread)."""
+        """Stop the install (callable from any thread): kill the package manager and
+        the processes it started."""
         with self._lock:
             self._canceled = True
             process = self._process
-        if process is not None and process.poll() is None:
+        if process is not None:
+            self._kill_tree(process)
+
+    @staticmethod
+    def _kill_tree(process: subprocess.Popen):
+        # Processes the package manager starts (e.g. Homebrew's downloads) inherit
+        # its output pipe; killing only the package manager would leave them running.
+        if os.name == 'posix':
             try:
-                process.kill()
+                os.killpg(process.pid, signal.SIGKILL)  # its own session, see Popen
             except OSError:
                 pass
+        elif process.poll() is None:
+            try:
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(process.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               creationflags=config.SUBPROCESS_CREATION_FLAGS, timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+    def _raise_if_canceled(self):
+        if self._canceled:
+            raise InstallCanceled(self.tr("The installation was canceled."))
 
     def _get_windows_winget_path(self) -> Path | None:
         winget_path_str = os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe')
@@ -88,6 +114,7 @@ class FFmpegInstaller(QThread):
                         "https://apps.microsoft.com/store/detail/app-installer/9NBLGGH4NNS1")
                     )
                 
+                self._raise_if_canceled()
                 self.log_message.emit(self.tr("Installing FFmpeg using winget..."))
                 # Pin the source and pre-accept the agreements; on a fresh account
                 # winget otherwise prompts on stdout ("Do you agree...? [Y/N]") and,
@@ -109,6 +136,7 @@ class FFmpegInstaller(QThread):
                         "Please install it by following the instructions at https://brew.sh, then try again.")
                     )
                 
+                self._raise_if_canceled()
                 self.log_message.emit(self.tr("Installing FFmpeg using Homebrew..."))
                 self._run_command([brew_executable, 'install', 'ffmpeg'])
 
@@ -124,13 +152,15 @@ class FFmpegInstaller(QThread):
 
             self.install_finished.emit(True, self.tr("Installation process finished."))
 
+        except InstallCanceled as e:
+            self.was_canceled = True
+            self.install_finished.emit(False, str(e))
         except Exception as e:
             self.install_finished.emit(False, self.tr("An error occurred: {0}").format(e))
 
     def _run_command(self, command):
         with self._lock:
-            if self._canceled:
-                raise RuntimeError(self.tr("The installation was canceled."))
+            self._raise_if_canceled()
             process = subprocess.Popen(
                 command,
                 stdout=subprocess.PIPE,
@@ -138,37 +168,44 @@ class FFmpegInstaller(QThread):
                 text=True,
                 encoding='utf-8',
                 errors='replace',
-                creationflags=config.SUBPROCESS_CREATION_FLAGS
+                creationflags=config.SUBPROCESS_CREATION_FLAGS,
+                # A process group of its own, so a cancel can kill what it starts.
+                start_new_session=(os.name == 'posix'),
             )
             self._process = process
 
-        # Watchdog: an installer that hangs (e.g. waiting on unexpected input) would
-        # otherwise block the readline loop forever behind the modal dialog. Killing it
-        # closes stdout, ending the loop; the timed_out flag then raises below.
+        # Watchdog: an installer that hangs (e.g. waiting on unexpected input) is
+        # killed; the timed_out flag then raises below.
         timed_out = threading.Event()
 
         def _kill_on_timeout():
             timed_out.set()
-            try:
-                process.kill()
-            except OSError:
-                pass
+            self._kill_tree(process)
 
+        # The output is read on a thread of its own, so a cancel never waits for a
+        # process that still holds the pipe.
+        def _read_output():
+            for line in iter(process.stdout.readline, ''):
+                if line:
+                    self.log_message.emit(line.strip())
+
+        reader = threading.Thread(target=_read_output, daemon=True)
         watchdog = threading.Timer(config.FFMPEG_INSTALL_TIMEOUT_S, _kill_on_timeout)
+        reader.start()
         watchdog.start()
         try:
-            if process.stdout:
-                for line in iter(process.stdout.readline, ''):
-                    if line:
-                        self.log_message.emit(line.strip())
             process.wait()
+            # Read the rest of the output (processes it started may still write).
+            while reader.is_alive() and not self._canceled and not timed_out.is_set():
+                reader.join(0.2)
         finally:
             watchdog.cancel()
             with self._lock:
                 self._process = None
 
-        if self._canceled:
-            raise RuntimeError(self.tr("The installation was canceled."))
+        # A cancel that came after a clean exit does not undo the install.
+        if self._canceled and process.returncode != 0:
+            raise InstallCanceled(self.tr("The installation was canceled."))
         if timed_out.is_set():
             raise subprocess.TimeoutExpired(command, config.FFMPEG_INSTALL_TIMEOUT_S)
         if process.returncode != 0:
