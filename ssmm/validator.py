@@ -732,6 +732,14 @@ class ProjectValidator:
 
     def _add_slide_information(self, project_model: ProjectModel, messages: ValidationMessages):
         used_materials = {slide.filename for slide in project_model.slides if slide.filename}
+        # A file used on several slides is reported once.
+        reported = set()
+
+        def add_file_error(filename, message):
+            if filename not in reported:
+                reported.add(filename)
+                messages.add_project_error(message)
+
         for idx, slide in enumerate(project_model.slides):
             if self._is_canceled: return
             if slide.filename is None or slide.filename == config.SILENT_MATERIAL_NAME:
@@ -742,21 +750,21 @@ class ProjectValidator:
             if not mf_path.exists():
                 # Keep the assignment so it is not lost if the file is restored; the
                 # error already blocks rendering.
-                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Material file '{0}' not found in project folder.").format(html.escape(slide.filename)))
+                add_file_error(slide.filename, QCoreApplication.translate("ProjectValidator", "Material file '{0}' not found in project folder.").format(html.escape(slide.filename)))
                 continue
 
             try:
                 self.analyze_material(mf_path, slide)
             except Exception as e:
-                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Failed to process file '{0}': {1}").format(html.escape(slide.filename), html.escape(str(e))))
+                add_file_error(slide.filename, QCoreApplication.translate("ProjectValidator", "Failed to process file '{0}': {1}").format(html.escape(slide.filename), html.escape(str(e))))
                 continue
 
             if not (math.isfinite(slide.duration) and slide.duration > 0):
-                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Could not determine the duration of '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
+                add_file_error(slide.filename, QCoreApplication.translate("ProjectValidator", "Could not determine the duration of '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
             elif slide.is_video and display_aspect_ratio(slide.tech_info) is None:
-                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "Could not determine the frame size of video '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
+                add_file_error(slide.filename, QCoreApplication.translate("ProjectValidator", "Could not determine the frame size of video '{0}'. The file may be damaged.").format(html.escape(slide.filename)))
             elif not slide.is_video and not slide.audio_streams:
-                messages.add_project_error(QCoreApplication.translate("ProjectValidator", "'{0}' contains neither a video nor an audio stream.").format(html.escape(slide.filename)))
+                add_file_error(slide.filename, QCoreApplication.translate("ProjectValidator", "'{0}' contains neither a video nor an audio stream.").format(html.escape(slide.filename)))
         
         if project_model.project_folder:
             for material_name in sorted(project_model.available_materials):
@@ -1290,6 +1298,7 @@ class ProjectValidator:
                         'is_vfr': is_vfr,
                         'is_interlaced': is_interlaced,
                         'rotate': rotation,
+                        'color_space': stream.get('color_space'),
                     }
                     # How much later than the file's start the video begins (seconds).
                     video_start = parse_time(stream.get('start_time'))

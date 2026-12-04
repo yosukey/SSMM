@@ -426,7 +426,7 @@ def test_pinp_effects_run_after_scaling():
     slide = Slide(is_video=True, tech_info={'width': 1440, 'height': 1080, 'dar': '16:9'},
                   video_effects=["Chroma", "Blur", "Pixelate", "Circle"])
     filters = VideoProcessor._pinp_video_filters(slide, 320, 180)
-    scale_at = filters.index("scale=320:180,setsar=1")
+    scale_at = next(i for i, f in enumerate(filters) if f.startswith("scale=320:180"))
     assert filters[0].startswith("chromakey") and scale_at == 1
     assert all(filters.index(f) > scale_at for f in filters if f.startswith(("boxblur", "format=yuva420p")))
     assert not any("eval=frame" in f for f in filters)
@@ -805,7 +805,8 @@ def test_materials_without_usable_streams_fail_validation(tmp_path, monkeypatch)
     def zero_duration(path, slide):
         slide.duration, slide.is_video, slide.audio_streams = 0.0, False, [{'codec': 'aac'}]
     monkeypatch.setattr(validator, "analyze_material", zero_duration)
-    model.slides = [Slide(filename="subs_only.mov")]
+    # Reported once even when the file is used on several slides.
+    model.slides = [Slide(filename="subs_only.mov"), Slide(filename="subs_only.mov")]
     messages = ValidationMessages()
     validator._add_slide_information(model, messages)
     assert len(messages.project_errors) == 1
@@ -844,3 +845,33 @@ def test_pinp_keeps_av_sync_when_one_stream_starts_late(tmp_path, late):
     # The first lit source frame is at 0.52 s; output frames are 1/30 s apart.
     assert flash_at == pytest.approx(0.82 if late == "video" else 0.52, abs=1 / 30)
     assert beep_at == pytest.approx(0.8 if late == "audio" else 0.5, abs=0.04)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
+@pytest.mark.parametrize("size, matrix, tags", [
+    ("640x480", "bt601", ["-colorspace", "smpte170m"]),
+    ("640x480", "bt601", []),            # untagged SD is BT.601
+    ("1280x720", "bt709", ["-colorspace", "bt709"]),
+    ("1280x720", "bt709", []),           # untagged HD is BT.709
+])
+def test_pinp_colors_are_converted_to_bt709(tmp_path, size, matrix, tags):
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=0x28B45A:s={size}:r=30:d=0.2",
+                    "-vf", f"scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p", *tags,
+                    "-c:v", "libx264", str(video)], check=True)
+    out, _ = _render_pinp(tmp_path, video, "320x180", video_scale=100)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-frames:v", "1", "-vf",
+                          "crop=2:2:160:90,scale=in_color_matrix=bt709:in_range=tv,format=rgb24",
+                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    assert all(abs(a - b) <= 4 for a, b in zip(raw[:3], (0x28, 0xB4, 0x5A))), tuple(raw[:3])
+
+
+def test_tiled_watermark_is_never_blank():
+    from ssmm.watermark import render_watermark_overlay
+    for rotation in ("None", "45", "-45"):
+        for size in (1, 10, 50, 90, 100):
+            params = ProjectParameters(add_watermark=True, watermark_text="Sample", watermark_opacity=50,
+                                       watermark_fontsize=size, watermark_color="white",
+                                       watermark_rotation=rotation, watermark_tile=True)
+            overlay = render_watermark_overlay(params, 1280, 720)
+            assert overlay.getchannel("A").getextrema()[1] > 0, (rotation, size)

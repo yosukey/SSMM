@@ -191,3 +191,28 @@ def plays_as_video(slide) -> bool:
     if slide.tech_info or slide.audio_streams or not slide.filename:
         return False
     return slide.filename.lower().endswith(config.SUPPORTED_VIDEO_FORMATS)
+
+
+# ffprobe color_space values mapped to the scale filter's color matrix names.
+_SCALE_COLOR_MATRICES = {
+    'bt709': 'bt709',
+    'smpte170m': 'bt601',
+    'bt470bg': 'bt601',
+    'smpte240m': 'smpte240m',
+    'fcc': 'fcc',
+    'bt2020nc': 'bt2020',
+    'bt2020c': 'bt2020',
+}
+
+
+def source_color_matrix(tech_info: dict) -> str:
+    """The YUV matrix of a video stream, as a scale filter color matrix name.
+
+    Untagged streams follow the usual player convention: BT.601 below 720 lines,
+    BT.709 from 720 lines up.
+    """
+    tagged = _SCALE_COLOR_MATRICES.get(tech_info.get('color_space'))
+    if tagged:
+        return tagged
+    height = tech_info.get('height') or 0
+    return 'bt601' if isinstance(height, int) and 0 < height < 720 else 'bt709'

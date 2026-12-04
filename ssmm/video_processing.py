@@ -22,7 +22,7 @@ from ssmm import pdf_utils
 from ssmm.utils import get_ffprobe_path
 from ssmm.ffmpeg_builder import FFmpegCommandBuilder
 from ssmm.media_utils import (find_project_pdf, pinp_geometry, quantize_duration,
-                              rotation_filters, slide_timeline)
+                              rotation_filters, slide_timeline, source_color_matrix)
 from ssmm.slide_processor import SlideJob, SlideProcessorFactory
 from ssmm.watermark import render_watermark_overlay
 
@@ -242,11 +242,11 @@ class VideoProcessor(QObject):
     def _intermediate_container_for(codec: str) -> str:
         return config.INTERMEDIATE_CONTAINER_AV1 if 'av1' in codec else config.INTERMEDIATE_CONTAINER
 
-    # RGB sources (PDF pages, boundary frames, the watermark) are converted with the
-    # BT.709 matrix the output is tagged with; swscale would otherwise use BT.601.
     # Fill a leading gap with silence, so audio that starts after the file's first
     # stream keeps its offset when the segments are joined.
     _AUDIO_FROM_ZERO = "aresample=async=1:first_pts=0"
+    # Sources are converted to the BT.709 limited range the output is tagged with;
+    # swscale would otherwise use BT.601.
     _RGB_TO_BT709 = "out_color_matrix=bt709:out_range=tv"
 
     @classmethod
@@ -743,8 +743,8 @@ class VideoProcessor(QObject):
                                   '-t', str(quantized_duration), '-r', str(fps)]
         self._execute_encoding(builder, output, params, codec)
 
-    @staticmethod
-    def _pinp_video_filters(slide: Slide, width: int, height: int, fps: int = 30) -> list[str]:
+    @classmethod
+    def _pinp_video_filters(cls, slide: Slide, width: int, height: int, fps: int = 30) -> list[str]:
         """Filters that turn the decoded PinP stream into the overlay of size width x height.
 
         Effects are applied after scaling to the PinP size, so their strength does not
@@ -769,7 +769,16 @@ class VideoProcessor(QObject):
         if "Chroma" in effects:
             filters.append(f"chromakey=color=green:similarity={config.CHROMA_KEY_SIMILARITY}:blend={config.CHROMA_KEY_BLEND}")
 
-        filters.append(f"scale={width}:{height},setsar=1")
+        matrix = source_color_matrix(slide.tech_info)
+        if matrix == 'bt709':
+            filters.append(f"scale={width}:{height},setsar=1")
+        else:
+            # Other matrices (SD video is usually BT.601) are converted to the BT.709
+            # the slides use. The conversion goes through RGB: swscale's direct
+            # YUV-to-YUV matrix conversion is inexact for some scaling ratios.
+            rgb, yuv = ("rgba", "yuva420p") if "Chroma" in effects else ("rgb24", "yuv420p")
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
+                           f"scale={cls._RGB_TO_BT709},format={yuv},setsar=1")
 
         if "HFlip" in effects: filters.append("hflip")
         if "VFlip" in effects: filters.append("vflip")
