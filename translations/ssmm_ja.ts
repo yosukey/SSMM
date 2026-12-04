@@ -4,37 +4,37 @@
 <context>
     <name>EditEffectsDialog</name>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="336"/>
+        <location filename="../ssmm/ui_dialogs.py" line="335"/>
         <source>Select PinP Effects</source>
         <translation>PinPエフェクトを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="347"/>
+        <location filename="../ssmm/ui_dialogs.py" line="346"/>
         <source>{0} Group</source>
         <translation>{0} グループ</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="349"/>
+        <location filename="../ssmm/ui_dialogs.py" line="348"/>
         <source>{0} (Select up to one)</source>
         <translation>{0} (最大1つまで選択)</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="351"/>
+        <location filename="../ssmm/ui_dialogs.py" line="350"/>
         <source>{0} (Select any)</source>
         <translation>{0} (いずれかを選択)</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="419"/>
+        <location filename="../ssmm/ui_dialogs.py" line="418"/>
         <source>Select one or more effects.</source>
         <translation>1つ以上のエフェクトを選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="421"/>
+        <location filename="../ssmm/ui_dialogs.py" line="420"/>
         <source>1 effect selected.</source>
         <translation>1個のエフェクトを選択中です。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="423"/>
+        <location filename="../ssmm/ui_dialogs.py" line="422"/>
         <source>{0} effects selected.</source>
         <translation>{0} 個のエフェクトを選択しました。</translation>
     </message>
@@ -42,87 +42,87 @@
 <context>
     <name>EditSlidesDialog</name>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="434"/>
+        <location filename="../ssmm/ui_dialogs.py" line="433"/>
         <source>Edit Selected Slides ({0} items)</source>
         <translation>選択したスライドを編集 ({0}件)</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="440"/>
+        <location filename="../ssmm/ui_dialogs.py" line="439"/>
         <source>Applying to Slides:</source>
         <translation>適用するスライド:</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="462"/>
+        <location filename="../ssmm/ui_dialogs.py" line="461"/>
         <source>&lt;b&gt;Legend:&lt;/b&gt; &lt;span style=&quot;color:{0};&quot;&gt;Movie&lt;/span&gt;, &lt;span style=&quot;color:{1};&quot;&gt;Audio&lt;/span&gt;, &lt;span style=&quot;color:{2};&quot;&gt;Silent/Other&lt;/span&gt;</source>
         <translation>&lt;b&gt;凡例:&lt;/b&gt; &lt;span style=&quot;color:{0};&quot;&gt;動画&lt;/span&gt;、&lt;span style=&quot;color:{1};&quot;&gt;音声&lt;/span&gt;、&lt;span style=&quot;color:{2};&quot;&gt;無音/その他&lt;/span&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="482"/>
+        <location filename="../ssmm/ui_dialogs.py" line="481"/>
         <source>• Picture-in-Picture settings do not apply to Audio-only or Silent slides.</source>
         <translation>• ピクチャーインピクチャーの設定は、音声のみまたは無音のスライドには適用されません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="485"/>
+        <location filename="../ssmm/ui_dialogs.py" line="484"/>
         <source>• Transition and Interval settings do not apply to the final slide.</source>
         <translation>• トランジションと間隔の設定は、最後のスライドには適用されません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="488"/>
+        <location filename="../ssmm/ui_dialogs.py" line="487"/>
         <source>Notes:</source>
         <translation>メモ:</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="496"/>
+        <location filename="../ssmm/ui_dialogs.py" line="495"/>
         <source>Check the box to apply a new value. Unchecked settings will not be changed.</source>
         <translation>新しい値を適用するにはチェックボックスをオンにしてください。オフのままの設定は変更されません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="502"/>
+        <location filename="../ssmm/ui_dialogs.py" line="501"/>
         <source>Transition &amp; Interval Settings</source>
         <translation>トランジションと間隔の設定</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="505"/>
+        <location filename="../ssmm/ui_dialogs.py" line="504"/>
         <source>Transition:</source>
         <translation>トランジション:</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="506"/>
+        <location filename="../ssmm/ui_dialogs.py" line="505"/>
         <source>Interval to Next (s):</source>
         <translation>次までの間隔 (秒):</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="510"/>
+        <location filename="../ssmm/ui_dialogs.py" line="509"/>
         <source>Picture-in-Picture Settings</source>
         <translation>ピクチャーインピクチャー設定</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="513"/>
+        <location filename="../ssmm/ui_dialogs.py" line="512"/>
         <source>Video Position:</source>
         <translation>動画の位置:</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="514"/>
+        <location filename="../ssmm/ui_dialogs.py" line="513"/>
         <source>Video Scale (%):</source>
         <translation>動画スケール (%):</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="516"/>
+        <location filename="../ssmm/ui_dialogs.py" line="515"/>
         <source>Edit...</source>
         <translation>編集...</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="517"/>
+        <location filename="../ssmm/ui_dialogs.py" line="516"/>
         <source>Video Effects:</source>
         <translation>動画エフェクト:</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="547"/>
+        <location filename="../ssmm/ui_dialogs.py" line="548"/>
         <source>Edit... ({0} selected)</source>
         <translation>編集... ({0} 件選択)</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="549"/>
+        <location filename="../ssmm/ui_dialogs.py" line="550"/>
         <source>Edit... (None)</source>
         <translation>編集... (なし)</translation>
     </message>
@@ -221,7 +221,7 @@ sudo apt update &amp;&amp; sudo apt install ffmpeg
     <name>MainWindow</name>
     <message>
         <location filename="../ssmm/main_window.py" line="318"/>
-        <location filename="../ssmm/main_window.py" line="1077"/>
+        <location filename="../ssmm/main_window.py" line="1076"/>
         <source>Please Wait</source>
         <translation>お待ちください</translation>
     </message>
@@ -236,12 +236,12 @@ sudo apt update &amp;&amp; sudo apt install ffmpeg
         <translation>フォントライセンスファイルの読み込みに失敗しました: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1996"/>
+        <location filename="../ssmm/main_window.py" line="1993"/>
         <source>Could not process the PDF file: {0}</source>
         <translation>PDFファイルを処理できませんでした: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="2005"/>
+        <location filename="../ssmm/main_window.py" line="2002"/>
         <source>Could not get details from the new PDF: {0}</source>
         <translation>新しいPDFから詳細を取得できませんでした: {0}</translation>
     </message>
@@ -324,7 +324,7 @@ Note: The app itself is licensed under the MIT License. That license applies to 
     </message>
     <message>
         <location filename="../ssmm/main_window.py" line="484"/>
-        <location filename="../ssmm/main_window.py" line="588"/>
+        <location filename="../ssmm/main_window.py" line="587"/>
         <source>Language</source>
         <translation>言語</translation>
     </message>
@@ -340,22 +340,22 @@ Note: The app itself is licensed under the MIT License. That license applies to 
         <translation>最近使ったプロジェクト(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="548"/>
+        <location filename="../ssmm/main_window.py" line="547"/>
         <source>(No Recent Projects)</source>
         <translation>(最近使ったプロジェクトはありません)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="562"/>
+        <location filename="../ssmm/main_window.py" line="561"/>
         <source>Clear Recent List</source>
         <translation>履歴を消去</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="573"/>
+        <location filename="../ssmm/main_window.py" line="572"/>
         <source>Project Not Found</source>
         <translation>プロジェクトが見つかりません</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="574"/>
+        <location filename="../ssmm/main_window.py" line="573"/>
         <source>The project could not be found and will be removed from the recent list:
 
 {0}</source>
@@ -364,7 +364,7 @@ Note: The app itself is licensed under the MIT License. That license applies to 
 {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="589"/>
+        <location filename="../ssmm/main_window.py" line="588"/>
         <source>The language change will take effect after you restart the application.</source>
         <translation>言語の変更は次回起動時に反映されます。</translation>
     </message>
@@ -399,152 +399,152 @@ Note: The app itself is licensed under the MIT License. That license applies to 
         <translation>プロジェクトのリポジトリを開く</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="636"/>
+        <location filename="../ssmm/main_window.py" line="635"/>
         <source>1 (Mono)</source>
         <translation>1 (モノラル)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="637"/>
+        <location filename="../ssmm/main_window.py" line="636"/>
         <source>2 (Stereo)</source>
         <translation>2 (ステレオ)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="638"/>
+        <location filename="../ssmm/main_window.py" line="637"/>
         <source>3 (Stereo + Center)</source>
         <translation>3 (ステレオ + センター)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="639"/>
+        <location filename="../ssmm/main_window.py" line="638"/>
         <source>4 (Quadraphonic)</source>
         <translation>4 (クアドラフォニック)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="640"/>
+        <location filename="../ssmm/main_window.py" line="639"/>
         <source>5 (5.0 Surround)</source>
         <translation>5 (5.0 サラウンド)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="641"/>
+        <location filename="../ssmm/main_window.py" line="640"/>
         <source>6 (5.1 Surround)</source>
         <translation>6 (5.1 サラウンド)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="642"/>
+        <location filename="../ssmm/main_window.py" line="641"/>
         <source>7 (7.0 Surround)</source>
         <translation>7 (7.0 サラウンド)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="643"/>
+        <location filename="../ssmm/main_window.py" line="642"/>
         <source>8 (7.1 Surround)</source>
         <translation>8 (7.1 サラウンド)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="657"/>
+        <location filename="../ssmm/main_window.py" line="656"/>
         <source>None</source>
         <translation>なし</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="658"/>
+        <location filename="../ssmm/main_window.py" line="657"/>
         <source>45 Degrees (Clockwise)</source>
         <translation>45度 (時計回り)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="659"/>
+        <location filename="../ssmm/main_window.py" line="658"/>
         <source>-45 Degrees (C-Clockwise)</source>
         <translation>-45度 (反時計回り)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="691"/>
+        <location filename="../ssmm/main_window.py" line="690"/>
         <source>Enabled (Apple Hardware)</source>
         <translation>Enabled (Apple Hardware)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="841"/>
+        <location filename="../ssmm/main_window.py" line="840"/>
         <source>Output Folder Not Set</source>
         <translation>出力フォルダーが設定されていません</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="841"/>
+        <location filename="../ssmm/main_window.py" line="840"/>
         <source>Please select a valid output folder before exporting the debug log.</source>
         <translation>デバッグログをエクスポートする前に、有効な出力フォルダーを選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="846"/>
+        <location filename="../ssmm/main_window.py" line="845"/>
         <source>Log is Empty</source>
         <translation>ログが空です</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="846"/>
+        <location filename="../ssmm/main_window.py" line="845"/>
         <source>There is no content to export.</source>
         <translation>エクスポートするコンテンツがありません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="854"/>
+        <location filename="../ssmm/main_window.py" line="853"/>
         <source>Save Debug Log</source>
         <translation>デバッグログを保存</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="865"/>
-        <location filename="../ssmm/main_window.py" line="1050"/>
-        <location filename="../ssmm/main_window.py" line="1498"/>
-        <location filename="../ssmm/main_window.py" line="1842"/>
-        <location filename="../ssmm/main_window.py" line="2029"/>
+        <location filename="../ssmm/main_window.py" line="864"/>
+        <location filename="../ssmm/main_window.py" line="1049"/>
+        <location filename="../ssmm/main_window.py" line="1497"/>
+        <location filename="../ssmm/main_window.py" line="1839"/>
+        <location filename="../ssmm/main_window.py" line="2026"/>
         <source>Success</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="865"/>
+        <location filename="../ssmm/main_window.py" line="864"/>
         <source>Debug log successfully exported to:
 {0}</source>
         <translation>デバッグログを正常にエクスポートしました:
 {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="867"/>
+        <location filename="../ssmm/main_window.py" line="866"/>
         <source>Export Failed</source>
         <translation>エクスポートに失敗しました</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="867"/>
+        <location filename="../ssmm/main_window.py" line="866"/>
         <source>An error occurred while writing the file:
 {0}</source>
         <translation>ファイルの書き込み中にエラーが発生しました:
 {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="989"/>
+        <location filename="../ssmm/main_window.py" line="988"/>
         <source>Quality ({0}-{1}):</source>
         <translation>品質 ({0}-{1}):</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="993"/>
+        <location filename="../ssmm/main_window.py" line="992"/>
         <location filename="../ssmm/ui_main.py" line="263"/>
         <source>Quality (0-51):</source>
         <translation>品質 (0-51):</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1009"/>
+        <location filename="../ssmm/main_window.py" line="1008"/>
         <source>Avg Bitrate (kbps):</source>
         <translation>平均ビットレート (kbps):</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1010"/>
-        <location filename="../ssmm/main_window.py" line="1017"/>
+        <location filename="../ssmm/main_window.py" line="1009"/>
+        <location filename="../ssmm/main_window.py" line="1016"/>
         <source> kbps</source>
         <translation> kbps</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1016"/>
+        <location filename="../ssmm/main_window.py" line="1015"/>
         <source>Bitrate (kbps):</source>
         <translation>ビットレート (kbps):</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1023"/>
+        <location filename="../ssmm/main_window.py" line="1022"/>
         <source>Install FFmpeg</source>
         <translation>FFmpeg をインストール</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1023"/>
+        <location filename="../ssmm/main_window.py" line="1022"/>
         <source>This application requires FFmpeg to create videos.
 
 This tool will attempt to install it using a system package manager (winget for Windows, Homebrew for macOS).
@@ -565,7 +565,7 @@ Do you want to proceed with the installation?</source>
 インストールを続行しますか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1050"/>
+        <location filename="../ssmm/main_window.py" line="1049"/>
         <source>FFmpeg was installed successfully!
 
 You can now proceed to use the application.</source>
@@ -574,12 +574,12 @@ You can now proceed to use the application.</source>
 これでアプリケーションをご利用いただけます。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1053"/>
+        <location filename="../ssmm/main_window.py" line="1052"/>
         <source>Action Required</source>
         <translation>対処が必要です</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1053"/>
+        <location filename="../ssmm/main_window.py" line="1052"/>
         <source>The installation process finished, but the tools could not be detected in the system&apos;s PATH.
 
 Please restart the application for the changes to take effect.</source>
@@ -588,39 +588,39 @@ Please restart the application for the changes to take effect.</source>
 変更を反映するため、アプリケーションを再起動してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1056"/>
+        <location filename="../ssmm/main_window.py" line="1055"/>
         <source>Failed</source>
         <translation>失敗</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1120"/>
-        <location filename="../ssmm/main_window.py" line="1160"/>
+        <location filename="../ssmm/main_window.py" line="1119"/>
+        <location filename="../ssmm/main_window.py" line="1152"/>
         <source>Load Error</source>
         <translation>読み込みエラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1120"/>
+        <location filename="../ssmm/main_window.py" line="1119"/>
         <source>The project model could not be loaded.</source>
         <translation>プロジェクトモデルを読み込めませんでした。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1212"/>
+        <location filename="../ssmm/main_window.py" line="1204"/>
         <source>Validation Required</source>
         <translation>検証が必要です</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1213"/>
+        <location filename="../ssmm/main_window.py" line="1205"/>
         <source>The project must be successfully validated before saving the settings.</source>
         <translation>設定を保存する前に、プロジェクトの検証を正常に完了する必要があります。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1233"/>
-        <location filename="../ssmm/main_window.py" line="1502"/>
+        <location filename="../ssmm/main_window.py" line="1225"/>
+        <location filename="../ssmm/main_window.py" line="1500"/>
         <source>Error</source>
         <translation>エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1233"/>
+        <location filename="../ssmm/main_window.py" line="1225"/>
         <source>Failed to open folder:
 {0}</source>
         <translation>フォルダーを開けませんでした:
@@ -637,42 +637,42 @@ Please restart the application for the changes to take effect.</source>
         <translation>複数の PDF ファイルが見つかりました。フォルダー内の PDF が1つだけであることを確認してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1255"/>
+        <location filename="../ssmm/main_window.py" line="1247"/>
         <source>Update Check Skipped</source>
         <translation>更新チェックをスキップしました</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1255"/>
+        <location filename="../ssmm/main_window.py" line="1247"/>
         <source>Running in local-dev mode. Update check skipped.</source>
         <translation>ローカル開発モードで実行中です。更新チェックをスキップしました。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1291"/>
+        <location filename="../ssmm/main_window.py" line="1283"/>
         <source>New Version Available</source>
         <translation>新しいバージョンが利用可能です</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1294"/>
+        <location filename="../ssmm/main_window.py" line="1286"/>
         <source>A new version &lt;b&gt;{0}&lt;/b&gt; has been released.&lt;br&gt;&lt;br&gt;You are currently running version {1}.</source>
         <translation>新しいバージョン &lt;b&gt;{0}&lt;/b&gt; がリリースされました。&lt;br&gt;&lt;br&gt;現在お使いのバージョンは {1} です。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1298"/>
+        <location filename="../ssmm/main_window.py" line="1290"/>
         <source>It is recommended to update to the latest version.&lt;br&gt;&lt;a href=&apos;{0}&apos;&gt;Open Download Page&lt;/a&gt;</source>
         <translation>最新バージョンへの更新をお勧めします。&lt;br&gt;&lt;a href=&apos;{0}&apos;&gt;ダウンロードページを開く&lt;/a&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1305"/>
+        <location filename="../ssmm/main_window.py" line="1297"/>
         <source>No Updates Found</source>
         <translation>更新は見つかりませんでした</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1305"/>
+        <location filename="../ssmm/main_window.py" line="1297"/>
         <source>You are currently running the latest version ({0}).</source>
         <translation>現在、最新バージョン ({0}) をご利用中です。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1284"/>
+        <location filename="../ssmm/main_window.py" line="1276"/>
         <source>Update Check Failed</source>
         <translation>更新の確認に失敗しました</translation>
     </message>
@@ -692,18 +692,19 @@ Please restart the application for the changes to take effect.</source>
         <translation>サードパーティライセンスファイルの読み込み中にエラーが発生しました: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="856"/>
+        <location filename="../ssmm/main_window.py" line="855"/>
         <source>Text Files (*.txt);;All Files (*)</source>
         <translation>テキストファイル (*.txt);;すべてのファイル (*)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1078"/>
-        <location filename="../ssmm/main_window.py" line="1088"/>
+        <location filename="../ssmm/main_window.py" line="1077"/>
+        <location filename="../ssmm/main_window.py" line="1087"/>
+        <location filename="../ssmm/main_window.py" line="1306"/>
         <source>A background task is still running. Please wait a moment and try again.</source>
         <translation>バックグラウンド処理が実行中です。しばらく待ってから、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1161"/>
+        <location filename="../ssmm/main_window.py" line="1153"/>
         <source>The project could not be loaded.
 
 {0}</source>
@@ -712,7 +713,7 @@ Please restart the application for the changes to take effect.</source>
 {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1284"/>
+        <location filename="../ssmm/main_window.py" line="1276"/>
         <source>Could not check for updates. This may be due to being offline or a network issue.
 
 Error: {0}</source>
@@ -733,102 +734,102 @@ See &apos;Validation Result&apos; tab for details.</source>
 詳細は「検証結果」タブを参照してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1376"/>
+        <location filename="../ssmm/main_window.py" line="1375"/>
         <source>Validation Error</source>
         <translation>検証エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1380"/>
+        <location filename="../ssmm/main_window.py" line="1379"/>
         <source>Validation failed with an unexpected error: {0}</source>
         <translation>予期しないエラーにより検証に失敗しました: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1389"/>
+        <location filename="../ssmm/main_window.py" line="1388"/>
         <source>Validation was canceled by the user.</source>
         <translation>検証はユーザーによってキャンセルされました。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1424"/>
-        <location filename="../ssmm/main_window.py" line="1448"/>
+        <location filename="../ssmm/main_window.py" line="1423"/>
+        <location filename="../ssmm/main_window.py" line="1447"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1424"/>
+        <location filename="../ssmm/main_window.py" line="1423"/>
         <source>Validation is not successful. Please validate again.</source>
         <translation>検証が成功していません。もう一度検証してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1433"/>
+        <location filename="../ssmm/main_window.py" line="1432"/>
         <source>Confirm Overwrite</source>
         <translation>上書きの確認</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1433"/>
+        <location filename="../ssmm/main_window.py" line="1432"/>
         <source>The file &apos;{0}&apos; already exists.
 Do you want to overwrite it?</source>
         <translation>ファイル &apos;{0}&apos; は既に存在します。
 上書きしますか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1448"/>
+        <location filename="../ssmm/main_window.py" line="1447"/>
         <source>Please run a successful validation before creating a preview.</source>
         <translation>プレビューを作成する前に、検証を正常に完了してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1464"/>
+        <location filename="../ssmm/main_window.py" line="1463"/>
         <source>PDF Not Found</source>
         <translation>PDF が見つかりません</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1498"/>
+        <location filename="../ssmm/main_window.py" line="1497"/>
         <source>{0} created successfully at {1}
 Time taken: {2}</source>
         <translation>{0} を {1} に正常に作成しました
 所要時間: {2}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1502"/>
+        <location filename="../ssmm/main_window.py" line="1500"/>
         <source>An error occurred during {0} creation:
 {1}</source>
         <translation>{0} の作成中にエラーが発生しました:
 {1}</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1507"/>
+        <location filename="../ssmm/main_window.py" line="1505"/>
         <source>Video</source>
         <translation>動画</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1510"/>
+        <location filename="../ssmm/main_window.py" line="1508"/>
         <source>Preview</source>
         <translation>プレビュー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1520"/>
-        <location filename="../ssmm/ui_main.py" line="374"/>
+        <location filename="../ssmm/main_window.py" line="1518"/>
+        <location filename="../ssmm/ui_main.py" line="373"/>
         <source>Total Estimated Duration: 0s</source>
         <translation>推定合計時間: 0秒</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1537"/>
-        <location filename="../ssmm/ui_main.py" line="333"/>
+        <location filename="../ssmm/main_window.py" line="1535"/>
+        <location filename="../ssmm/ui_main.py" line="332"/>
         <source>Select Project Folder</source>
         <translation>プロジェクトフォルダーを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1549"/>
-        <location filename="../ssmm/ui_main.py" line="336"/>
+        <location filename="../ssmm/main_window.py" line="1547"/>
+        <location filename="../ssmm/ui_main.py" line="335"/>
         <source>Select Output Folder</source>
         <translation>出力フォルダーを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1558"/>
+        <location filename="../ssmm/main_window.py" line="1556"/>
         <source>Invalid Folder Selection</source>
         <translation>無効なフォルダーの選択です</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1559"/>
+        <location filename="../ssmm/main_window.py" line="1557"/>
         <source>The output folder cannot be the same as the project folder.
 
 Please select a different directory to avoid conflicts with source material files.</source>
@@ -837,90 +838,90 @@ Please select a different directory to avoid conflicts with source material file
 素材ファイルとの競合を避けるため、別のディレクトリを選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1575"/>
+        <location filename="../ssmm/main_window.py" line="1573"/>
         <source>Confirm Reset</source>
         <translation>リセットの確認</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1575"/>
+        <location filename="../ssmm/main_window.py" line="1573"/>
         <source>Are you sure you want to reset all parameters to their default values?</source>
         <translation>すべてのパラメーターを既定値にリセットしてもよろしいですか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1585"/>
+        <location filename="../ssmm/main_window.py" line="1583"/>
         <source>Parameters Reset</source>
         <translation>パラメーターをリセットしました</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1585"/>
+        <location filename="../ssmm/main_window.py" line="1583"/>
         <source>All parameters have been reset to their default values.</source>
         <translation>すべてのパラメーターが既定値にリセットされました。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1591"/>
+        <location filename="../ssmm/main_window.py" line="1589"/>
         <source>Transition Gallery</source>
         <translation>トランジションギャラリー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1639"/>
-        <location filename="../ssmm/main_window.py" line="1649"/>
+        <location filename="../ssmm/main_window.py" line="1637"/>
+        <location filename="../ssmm/main_window.py" line="1647"/>
         <source>Confirm Exit</source>
         <translation>終了の確認</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1640"/>
+        <location filename="../ssmm/main_window.py" line="1638"/>
         <source>A task is currently running. Are you sure you want to exit?</source>
         <translation>現在タスクを実行中です。終了してもよろしいですか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1650"/>
+        <location filename="../ssmm/main_window.py" line="1648"/>
         <source>You have unsaved changes. Are you sure you want to exit?</source>
         <translation>保存されていない変更があります。本当に終了しますか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1760"/>
+        <location filename="../ssmm/main_window.py" line="1758"/>
         <source>Project Folder Changed</source>
         <translation>プロジェクトフォルダーが変更されました</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1761"/>
+        <location filename="../ssmm/main_window.py" line="1759"/>
         <source>The contents of the project folder have been modified since the last validation.
 Please re-validate before proceeding.</source>
         <translation>前回の検証以降にプロジェクトフォルダーの内容が変更されています。
 続行する前に再検証してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1842"/>
+        <location filename="../ssmm/main_window.py" line="1839"/>
         <source>Settings have been applied to the selected slides.</source>
         <translation>設定が選択したスライドに適用されました。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1884"/>
+        <location filename="../ssmm/main_window.py" line="1881"/>
         <source>A matching pair of ffmpeg and ffprobe executables was not found. This application requires FFmpeg.</source>
         <translation>ffmpeg と ffprobe の対応する実行ファイルが見つかりませんでした。このアプリケーションには FFmpeg が必要です。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1887"/>
+        <location filename="../ssmm/main_window.py" line="1884"/>
         <source>As an alternative to a system-wide installation, you can create a folder named &apos;ffmpeg-bin&apos; in your user home directory and place both the ffmpeg and ffprobe executables inside it.</source>
         <translation>システム全体へのインストールの代わりに、ユーザーのホームディレクトリに &apos;ffmpeg-bin&apos; という名前のフォルダーを作成し、その中に ffmpeg と ffprobe の両方の実行ファイルを配置することもできます。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1894"/>
+        <location filename="../ssmm/main_window.py" line="1891"/>
         <source>You can also use the &apos;Tools -&gt; Install FFmpeg...&apos; menu to install them system-wide.</source>
         <translation>「ツール -&gt; Install FFmpeg...」メニューを使用して、システム全体にインストールすることもできます。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1909"/>
+        <location filename="../ssmm/main_window.py" line="1906"/>
         <source>PDF Error</source>
         <translation>PDFエラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1933"/>
+        <location filename="../ssmm/main_window.py" line="1930"/>
         <source>PDF Structure Changed</source>
         <translation>PDF の構造が変更されました</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1935"/>
+        <location filename="../ssmm/main_window.py" line="1932"/>
         <source>The number of pages in the PDF has changed from {0} to {1}.
 
 How would you like to proceed?</source>
@@ -929,51 +930,51 @@ How would you like to proceed?</source>
 どのように処理しますか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1938"/>
+        <location filename="../ssmm/main_window.py" line="1935"/>
         <source>Migrate Settings (Experimental)</source>
         <translation>設定を移行 (実験的)</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1939"/>
+        <location filename="../ssmm/main_window.py" line="1936"/>
         <source>Re-initialize Project</source>
         <translation>プロジェクトを再初期化</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1940"/>
+        <location filename="../ssmm/main_window.py" line="1937"/>
         <location filename="../ssmm/ui_main.py" line="184"/>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1958"/>
+        <location filename="../ssmm/main_window.py" line="1955"/>
         <source>PDF Content Updated</source>
         <translation>PDF の内容が更新されました</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1959"/>
+        <location filename="../ssmm/main_window.py" line="1956"/>
         <source>The content of the PDF file was modified.
 Thumbnails have been automatically updated.</source>
         <translation>PDF ファイルの内容が変更されました。
 サムネイルは自動的に更新されました。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1996"/>
+        <location filename="../ssmm/main_window.py" line="1993"/>
         <source>Error Initializing Project</source>
         <translation>プロジェクトの初期化エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="2005"/>
-        <location filename="../ssmm/main_window.py" line="2009"/>
+        <location filename="../ssmm/main_window.py" line="2002"/>
+        <location filename="../ssmm/main_window.py" line="2006"/>
         <source>Migration Error</source>
         <translation>移行エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="2009"/>
+        <location filename="../ssmm/main_window.py" line="2006"/>
         <source>Could not get details from the new PDF for an unknown reason.</source>
         <translation>不明な理由により、新しいPDFから詳細を取得できませんでした。</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="2029"/>
+        <location filename="../ssmm/main_window.py" line="2026"/>
         <source>Slide settings have been migrated to the new PDF structure.</source>
         <translation>スライド設定が新しい PDF の構造に移行されました。</translation>
     </message>
@@ -996,17 +997,17 @@ Thumbnails have been automatically updated.</source>
     </message>
     <message>
         <location filename="../ssmm/ui_main.py" line="180"/>
-        <location filename="../ssmm/ui_main.py" line="349"/>
+        <location filename="../ssmm/ui_main.py" line="348"/>
         <source>Create Video</source>
         <translation>動画を作成</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="339"/>
+        <location filename="../ssmm/ui_main.py" line="338"/>
         <source>Set Parameters</source>
         <translation>パラメーターを設定</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="346"/>
+        <location filename="../ssmm/ui_main.py" line="345"/>
         <source>Validation</source>
         <translation>検証</translation>
     </message>
@@ -1154,142 +1155,142 @@ This will re-encode the final audio track.</source>
         <translation>透かし</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="483"/>
+        <location filename="../ssmm/ui_main.py" line="482"/>
         <source>&lt;b&gt;Third-Party Library Licenses&lt;/b&gt;</source>
         <translation>&lt;b&gt;サードパーティライブラリのライセンス&lt;/b&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="341"/>
+        <location filename="../ssmm/ui_main.py" line="340"/>
         <source>Reset Defaults</source>
         <translation>既定値にリセット</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="343"/>
+        <location filename="../ssmm/ui_main.py" line="342"/>
         <source>Reset all parameters below to their default values.</source>
         <translation>以下のすべてのパラメーターを既定値にリセットします。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="351"/>
+        <location filename="../ssmm/ui_main.py" line="350"/>
         <source>Delete Temporary Files</source>
         <translation>一時ファイルを削除</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="353"/>
+        <location filename="../ssmm/ui_main.py" line="352"/>
         <source>Append Duration to Filename</source>
         <translation>ファイル名に長さを追加</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="356"/>
+        <location filename="../ssmm/ui_main.py" line="355"/>
         <source>Enter filename</source>
         <translation>ファイル名を入力</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="383"/>
+        <location filename="../ssmm/ui_main.py" line="382"/>
         <source>All</source>
         <translation>すべて</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="384"/>
+        <location filename="../ssmm/ui_main.py" line="383"/>
         <source>Select all slides</source>
         <translation>すべてのスライドを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="386"/>
+        <location filename="../ssmm/ui_main.py" line="385"/>
         <source>Movie</source>
         <translation>動画</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="387"/>
+        <location filename="../ssmm/ui_main.py" line="386"/>
         <source>Select slides with video material</source>
         <translation>動画素材のあるスライドを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="389"/>
+        <location filename="../ssmm/ui_main.py" line="388"/>
         <source>Audio</source>
         <translation>音声</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="390"/>
+        <location filename="../ssmm/ui_main.py" line="389"/>
         <source>Select slides with audio-only material</source>
         <translation>音声のみの素材を持つスライドを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="398"/>
+        <location filename="../ssmm/ui_main.py" line="397"/>
         <source>Select:</source>
         <translation>選択:</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="406"/>
+        <location filename="../ssmm/ui_main.py" line="405"/>
         <source>Edit Selected Slides...</source>
         <translation>選択したスライドを編集...</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="408"/>
+        <location filename="../ssmm/ui_main.py" line="407"/>
         <source>Select one or more slides to enable.</source>
         <translation>有効にするスライドを 1 つ以上選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="416"/>
+        <location filename="../ssmm/ui_main.py" line="415"/>
         <source>Slide Settings</source>
         <translation>スライド設定</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="421"/>
+        <location filename="../ssmm/ui_main.py" line="420"/>
         <source>Warning: Project settings have been modified. This report may be outdated. Please run &apos;Check Files&apos; again to see the latest results.</source>
         <translation>警告: プロジェクト設定が変更されています。このレポートは古い可能性があります。最新の結果を確認するには、再度「ファイルを確認」を実行してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="430"/>
+        <location filename="../ssmm/ui_main.py" line="429"/>
         <source>Validation Result</source>
         <translation>検証結果</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="440"/>
+        <location filename="../ssmm/ui_main.py" line="439"/>
         <source>Clear</source>
         <translation>クリア</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="441"/>
+        <location filename="../ssmm/ui_main.py" line="440"/>
         <source>Export to File...</source>
         <translation>ファイルにエクスポート...</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="442"/>
+        <location filename="../ssmm/ui_main.py" line="441"/>
         <source>Verbose Logging</source>
         <translation>詳細ログ</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="452"/>
+        <location filename="../ssmm/ui_main.py" line="451"/>
         <source>Debug</source>
         <translation>デバッグ</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="458"/>
+        <location filename="../ssmm/ui_main.py" line="457"/>
         <source>&lt;b&gt;Application License&lt;/b&gt;</source>
         <translation>&lt;b&gt;アプリケーションライセンス&lt;/b&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="463"/>
+        <location filename="../ssmm/ui_main.py" line="462"/>
         <source>Author: Y. Yamazaki&lt;br&gt;License: &lt;a href=&apos;https://opensource.org/licenses/MIT&apos;&gt;MIT License&lt;/a&gt;</source>
         <translation>作者: Y. Yamazaki&lt;br&gt;ライセンス: &lt;a href=&apos;https://opensource.org/licenses/MIT&apos;&gt;MIT License&lt;/a&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="471"/>
+        <location filename="../ssmm/ui_main.py" line="470"/>
         <source>&lt;b&gt;Disclaimer&lt;/b&gt;</source>
         <translation>&lt;b&gt;免責事項&lt;/b&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="477"/>
+        <location filename="../ssmm/ui_main.py" line="476"/>
         <source>&lt;b&gt;Font License (Noto Fonts)&lt;/b&gt;</source>
         <translation>&lt;b&gt;フォントライセンス (Noto Fonts)&lt;/b&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="499"/>
+        <location filename="../ssmm/ui_main.py" line="498"/>
         <source>Licenses</source>
         <translation>ライセンス</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_main.py" line="541"/>
+        <location filename="../ssmm/ui_main.py" line="540"/>
         <source>Filename:</source>
         <translation>ファイル名:</translation>
     </message>
@@ -1354,12 +1355,12 @@ This will re-encode the final audio track.</source>
         <translation>処理をキャンセルしています...</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1706"/>
+        <location filename="../ssmm/main_window.py" line="1704"/>
         <source>Unsaved Changes</source>
         <translation>保存されていない変更</translation>
     </message>
     <message>
-        <location filename="../ssmm/main_window.py" line="1707"/>
+        <location filename="../ssmm/main_window.py" line="1705"/>
         <source>You have unsaved changes that will be lost.
 
 Do you want to continue?</source>
@@ -1371,22 +1372,22 @@ Do you want to continue?</source>
 <context>
     <name>MediaPlayerDialog</name>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="745"/>
+        <location filename="../ssmm/ui_dialogs.py" line="748"/>
         <source>Play: {name}</source>
         <translation>再生: {name}</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="789"/>
+        <location filename="../ssmm/ui_dialogs.py" line="792"/>
         <source>Play/Pause</source>
         <translation>再生/一時停止</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="912"/>
+        <location filename="../ssmm/ui_dialogs.py" line="915"/>
         <source>Playback Error</source>
         <translation>再生エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="913"/>
+        <location filename="../ssmm/ui_dialogs.py" line="916"/>
         <source>Could not play the material:
 {error}</source>
         <translation>素材を再生できませんでした:
@@ -1401,64 +1402,64 @@ Do you want to continue?</source>
         <translation>スライド設定を新しいPDF構造にマッピング</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="127"/>
+        <location filename="../ssmm/ui_dialogs.py" line="126"/>
         <source>The PDF structure has changed. Review the automatic mapping and correct any errors.
 Use the dropdown menu in each row to select the source of settings for the new page.</source>
         <translation>PDF の構造が変更されました。自動マッピングを確認し、誤りがあれば修正してください。
 各行のドロップダウンメニューを使用して、新しいページの設定の取得元を選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="219"/>
+        <location filename="../ssmm/ui_dialogs.py" line="218"/>
         <source>Movie</source>
         <translation>動画</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="221"/>
+        <location filename="../ssmm/ui_dialogs.py" line="220"/>
         <source>Audio</source>
         <translation>音声</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="223"/>
+        <location filename="../ssmm/ui_dialogs.py" line="222"/>
         <source>Silent</source>
         <translation>無音</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="225"/>
+        <location filename="../ssmm/ui_dialogs.py" line="224"/>
         <source>Unassigned</source>
         <translation>未割り当て</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="230"/>
+        <location filename="../ssmm/ui_dialogs.py" line="229"/>
         <source>New Page Thumbnail</source>
         <translation>新しいページのサムネイル</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="230"/>
+        <location filename="../ssmm/ui_dialogs.py" line="229"/>
         <source>Apply Settings From</source>
         <translation>設定の適用元</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="230"/>
+        <location filename="../ssmm/ui_dialogs.py" line="229"/>
         <source>Source Thumbnail</source>
         <translation>ソースサムネイル</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="230"/>
+        <location filename="../ssmm/ui_dialogs.py" line="229"/>
         <source>Source Info</source>
         <translation>ソース情報</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="247"/>
+        <location filename="../ssmm/ui_dialogs.py" line="246"/>
         <source>Unmapped (New Page)</source>
         <translation>未マッピング (新規ページ)</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="250"/>
+        <location filename="../ssmm/ui_dialogs.py" line="249"/>
         <source>Old #{0} [{1}]</source>
         <translation>旧 #{0} [{1}]</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="319"/>
+        <location filename="../ssmm/ui_dialogs.py" line="318"/>
         <source>&lt;i&gt;(Unmapped)&lt;/i&gt;</source>
         <translation>&lt;i&gt;(未マッピング)&lt;/i&gt;</translation>
     </message>
@@ -1466,89 +1467,99 @@ Use the dropdown menu in each row to select the source of settings for the new p
 <context>
     <name>ProjectValidator</name>
     <message>
-        <location filename="../ssmm/validator.py" line="441"/>
+        <location filename="../ssmm/validator.py" line="438"/>
         <source>No PDF file found in the project folder.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;The application requires exactly one PDF file in the selected project folder to serve as the base for the slideshow.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;Please add a single PDF file to your project folder and try again.</source>
         <translation>プロジェクトフォルダーに PDF ファイルが見つかりません。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;本アプリケーションでは、スライドショーのベースとして、選択したプロジェクトフォルダーに PDF ファイルがちょうど1つ必要です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;プロジェクトフォルダーに PDF ファイルを1つ追加してから、もう一度お試しください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="467"/>
+        <location filename="../ssmm/validator.py" line="464"/>
         <source>The PDF file was modified, but the page structure is the same.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Note]&lt;/b&gt;&lt;br&gt;Thumbnails in the &apos;Slide Settings&apos; tab have been automatically updated to reflect the changes in the PDF content.</source>
         <translation>PDF ファイルが変更されましたが、ページ構造は同じです。&lt;br&gt;&lt;br&gt;&lt;b&gt;[注意]&lt;/b&gt;&lt;br&gt;「スライド設定」タブのサムネイルは、PDF 内容の変更を反映して自動的に更新されました。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="491"/>
+        <location filename="../ssmm/validator.py" line="488"/>
         <source>Material has not been assigned for slide(s): {0}.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;Every slide in the timeline must be assigned a video, an audio file, or explicitly marked as &apos;SILENT&apos;.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;In the &apos;Slide Settings&apos; tab, go to the specified slide row(s) and select a material from the dropdown menu. If a slide should only show the PDF page with no sound, select &apos;{1}&apos;.</source>
         <translation>次のスライドに素材が割り当てられていません: {0}。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;タイムライン上のすべてのスライドには、動画、音声ファイルのいずれかを割り当てるか、明示的に &apos;SILENT&apos; としてマークする必要があります。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;「スライド設定」タブで、指定されたスライドの行に移動し、ドロップダウンメニューから素材を選択してください。スライドで音声なしに PDF ページのみを表示する場合は、&apos;{1}&apos; を選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="433"/>
+        <location filename="../ssmm/validator.py" line="430"/>
         <source>Multiple PDF files were found in the project folder.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;The application requires exactly one PDF file to serve as the base for the slideshow.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;Please remove the extra PDF file(s) so that only one remains, then validate again.</source>
         <translation>プロジェクトフォルダー内に複数の PDF ファイルが見つかりました。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;スライドショーの元となる PDF ファイルは、ちょうど1つである必要があります。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;余分な PDF ファイルを取り除いて1つだけにしてから、もう一度検証してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="503"/>
+        <location filename="../ssmm/validator.py" line="500"/>
         <source>Could not create a hash for file {0}; it may be unreadable.</source>
         <translation>ファイル {0} のハッシュを作成できませんでした。読み取れない可能性があります。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="560"/>
+        <location filename="../ssmm/validator.py" line="557"/>
         <source>The output filename is empty.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;An output filename is required. No project folder is set to use as a default name.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;Please enter a name in the &apos;Filename&apos; input box under Step 5.</source>
         <translation>出力ファイル名が空です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;出力ファイル名が必要です。デフォルト名として使用するプロジェクトフォルダーが設定されていません。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;ステップ5の「ファイル名」入力ボックスに名前を入力してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="571"/>
+        <location filename="../ssmm/validator.py" line="568"/>
         <source>The effective output filename is empty.</source>
         <translation>実際の出力ファイル名が空です。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="576"/>
+        <location filename="../ssmm/validator.py" line="573"/>
         <source>The filename contains invisible control characters, which are not allowed.</source>
         <translation>ファイル名に、許可されていない不可視の制御文字が含まれています。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="581"/>
+        <location filename="../ssmm/validator.py" line="578"/>
         <source>The filename contains an illegal character: &apos;{0}&apos;&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;Operating systems do not allow the characters &apos;{1}&apos; in filenames.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;Please remove the &apos;{2}&apos; character from the &apos;Filename&apos; input box.</source>
         <translation>ファイル名に使用できない文字が含まれています: &apos;{0}&apos;&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;オペレーティングシステムでは、ファイル名に &apos;{1}&apos; の文字を使用できません。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;「ファイル名」の入力欄から &apos;{2}&apos; の文字を削除してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="592"/>
+        <location filename="../ssmm/validator.py" line="589"/>
         <source>The filename is too long (max {0} bytes).&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;Please shorten the name in the &apos;Filename&apos; input box.</source>
         <translation>ファイル名が長すぎます (最大 {0} bytes)。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;「ファイル名」入力欄で名前を短くしてください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="602"/>
+        <location filename="../ssmm/validator.py" line="599"/>
         <source>The filename &apos;{0}&apos; is a reserved system name.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;Please choose a different name in the &apos;Filename&apos; input box.</source>
         <translation>ファイル名「{0}」はシステムの予約名です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;「ファイル名」入力ボックスで別の名前を選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="611"/>
+        <location filename="../ssmm/validator.py" line="608"/>
         <source>The filename cannot end with a period or a space.</source>
         <translation>ファイル名の末尾をピリオドまたはスペースにすることはできません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="666"/>
+        <location filename="../ssmm/validator.py" line="663"/>
         <source>&lt;b&gt;Available Encoders (functional test passed):&lt;/b&gt;</source>
         <translation>&lt;b&gt;利用可能なエンコーダー (機能テストに合格):&lt;/b&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="709"/>
+        <location filename="../ssmm/validator.py" line="706"/>
         <source>Configuration error: No mapping found for codec &apos;{0}&apos; and hardware &apos;{1}&apos;.</source>
         <translation>構成エラー: コーデック &apos;{0}&apos; とハードウェア &apos;{1}&apos; に対応するマッピングが見つかりません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="715"/>
+        <location filename="../ssmm/validator.py" line="712"/>
         <source>The selected hardware encoder &apos;{0}&apos; is not functional.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;The application ran a quick test on the selected hardware encoder, and it failed to initialize. This is often caused by missing or outdated graphics drivers, or an unsupported hardware/FFmpeg combination.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;  • Ensure your graphics drivers (NVIDIA, Intel, AMD) are up to date.&lt;br&gt;  • In the &apos;Basic&apos; tab, select &apos;None&apos; for &apos;Hardware Encoding&apos; to use reliable software encoding.&lt;br&gt;  • Alternatively, try selecting a different Codec.</source>
         <translation>選択されたハードウェアエンコーダー &apos;{0}&apos; が機能していません。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;アプリケーションが選択されたハードウェアエンコーダーで簡易テストを実行しましたが、初期化に失敗しました。これは多くの場合、グラフィックドライバーの欠落や古さ、またはサポートされていないハードウェアと FFmpeg の組み合わせが原因です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;  • グラフィックドライバー (NVIDIA、Intel、AMD) が最新であることを確認してください。&lt;br&gt;  • 「基本」タブで、「ハードウェアエンコード」に &apos;None&apos; を選択し、信頼性の高いソフトウェアエンコードを使用してください。&lt;br&gt;  • あるいは、別のコーデックを選択してみてください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="738"/>
+        <location filename="../ssmm/validator.py" line="735"/>
         <source>Material file &apos;{0}&apos; not found in project folder.</source>
         <translation>素材ファイル「{0}」がプロジェクトフォルダー内に見つかりません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="745"/>
+        <location filename="../ssmm/validator.py" line="741"/>
         <source>Failed to process file &apos;{0}&apos;: {1}</source>
         <translation>ファイル &apos;{0}&apos; の処理に失敗しました: {1}</translation>
+    </message>
+    <message>
+        <location filename="../ssmm/validator.py" line="745"/>
+        <source>Could not determine the duration of &apos;{0}&apos;. The file may be damaged.</source>
+        <translation>&apos;{0}&apos; の長さを取得できませんでした。ファイルが破損している可能性があります。</translation>
+    </message>
+    <message>
+        <location filename="../ssmm/validator.py" line="747"/>
+        <source>Could not determine the frame size of video &apos;{0}&apos;. The file may be damaged.</source>
+        <translation>動画 &apos;{0}&apos; のフレームサイズを取得できませんでした。ファイルが破損している可能性があります。</translation>
     </message>
     <message>
         <location filename="../ssmm/validator.py" line="760"/>
@@ -1641,47 +1652,47 @@ Use the dropdown menu in each row to select the source of settings for the new p
         <translation>チャプター「{0}」(スライド {1}) の長さはわずか {2:.1f} 秒です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;YouTube では各チャプターの長さは最低 10 秒必要です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;このチャプターを長くするには、含まれるスライドの「長さ」または「次までの間隔」を増やすか、タイトルを削除して隣接するチャプターと結合してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1099"/>
+        <location filename="../ssmm/validator.py" line="1106"/>
         <source>This is a Variable Frame Rate (VFR) video. It will be automatically converted to a constant frame rate to prevent sync issues, but please check the final output carefully.</source>
         <translation>これは可変フレームレート (VFR) の動画です。同期の問題を防ぐために自動的に固定フレームレートへ変換されますが、最終的な出力を注意深く確認してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1101"/>
+        <location filename="../ssmm/validator.py" line="1108"/>
         <source>This video appears to be interlaced. It will be automatically deinterlaced for smooth playback.</source>
         <translation>この動画はインターレース化されているようです。スムーズな再生のため、自動的にインターレース解除されます。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1103"/>
+        <location filename="../ssmm/validator.py" line="1110"/>
         <source>This is a vertical video and will be automatically rotated to the correct orientation.</source>
         <translation>これは縦向きの動画であり、正しい向きに自動的に回転されます。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1114"/>
+        <location filename="../ssmm/validator.py" line="1121"/>
         <source>Source FPS ({0}) is higher than the output FPS ({1}). This may result in less smooth motion as frames will be dropped.</source>
         <translation>ソースの FPS ({0}) が出力の FPS ({1}) より高くなっています。フレームが間引かれるため、動きの滑らかさが低下する可能性があります。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1121"/>
+        <location filename="../ssmm/validator.py" line="1128"/>
         <source>This video will be upscaled from {0}px to {1}px height, which may reduce its visual quality.</source>
         <translation>この動画は高さ {0}px から {1}px にアップスケールされるため、画質が低下する可能性があります。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1123"/>
+        <location filename="../ssmm/validator.py" line="1130"/>
         <source>This video will be scaled to {0}px width, which is wider than the output frame ({1}px).</source>
         <translation>この動画は幅 {0}px に拡大されますが、これは出力フレーム ({1}px) よりも広くなります。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1130"/>
+        <location filename="../ssmm/validator.py" line="1139"/>
         <source>&lt;i&gt;Note: Some Picture-in-Picture previews may look stretched. This is to accurately reflect the Display Aspect Ratio (DAR/SAR) metadata from the source file, which prevents distortion in the final video.&lt;/i&gt;</source>
         <translation>&lt;i&gt;注意: 一部の Picture-in-Picture プレビューは引き伸ばされて見えることがあります。これは、ソースファイルの Display Aspect Ratio (DAR/SAR) メタデータを正確に反映するためで、最終的な動画での歪みを防ぎます。&lt;/i&gt;</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1135"/>
+        <location filename="../ssmm/validator.py" line="1144"/>
         <source>Slide {0} (&apos;{1}&apos;) has a transition with zero interval.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Cause]&lt;/b&gt;&lt;br&gt;A transition effect (e.g., &apos;Fade&apos;) has been selected, but the time allocated for it (&apos;Interval to Next&apos;) is 0 seconds.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Action]&lt;/b&gt;&lt;br&gt;In the &apos;Slide Settings&apos; tab for this slide, either increase the &apos;Interval to Next&apos; to a value greater than 0 (e.g., 1 second) or set the &apos;Transition to Next&apos; back to &apos;None&apos;.</source>
         <translation>スライド{0} (「{1}」) のトランジションの間隔が0です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[原因]&lt;/b&gt;&lt;br&gt;トランジションエフェクト (例: &apos;Fade&apos;) が選択されていますが、それに割り当てられた時間 (「次までの間隔」) が0秒です。&lt;br&gt;&lt;br&gt;&lt;b&gt;[対処]&lt;/b&gt;&lt;br&gt;このスライドの「スライド設定」タブで、「次までの間隔」を0より大きい値 (例: 1秒) に増やすか、「次へのトランジション」を &apos;None&apos; に戻してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/validator.py" line="1145"/>
+        <location filename="../ssmm/validator.py" line="1154"/>
         <source>Encoding with the {0} codec in software mode may be significantly slower than H.264.&lt;br&gt;&lt;br&gt;&lt;b&gt;[Note]&lt;/b&gt;&lt;br&gt;This is not an error. It&apos;s an advisory that video creation may take longer. Using hardware encoding, if available, can speed this up.</source>
         <translation>ソフトウェアモードで {0} コーデックを使用したエンコードは、H.264 よりも大幅に遅くなる場合があります。&lt;br&gt;&lt;br&gt;&lt;b&gt;[注意]&lt;/b&gt;&lt;br&gt;これはエラーではありません。動画の作成に時間がかかる可能性があることをお知らせするものです。利用可能であれば、ハードウェアエンコードを使用することで高速化できます。</translation>
     </message>
@@ -1695,8 +1706,8 @@ Use the dropdown menu in each row to select the source of settings for the new p
     </message>
     <message>
         <location filename="../ssmm/ui_dialogs.py" line="67"/>
-        <source>&lt;b&gt;Preview Limitations:&lt;/b&gt;&lt;br&gt;To speed up the preview, the following elements are not applied:&lt;ul&gt;&lt;li&gt;Picture-in-Picture (PinP) videos from adjacent slides in transition sections.&lt;/li&gt;&lt;li&gt;Audio normalization (loudnorm).&lt;/li&gt;&lt;li&gt;Embedded chapter markers and YouTube chapter file export.&lt;/li&gt;&lt;/ul&gt;These will be applied correctly in the final video.</source>
-        <translation>&lt;b&gt;プレビューの制限事項:&lt;/b&gt;&lt;br&gt;プレビューを高速化するため、以下の要素は適用されません:&lt;ul&gt;&lt;li&gt;トランジション区間における隣接スライドの Picture-in-Picture (PinP) 動画。&lt;/li&gt;&lt;li&gt;音声の正規化 (loudnorm)。&lt;/li&gt;&lt;li&gt;埋め込みチャプターマーカーおよび YouTube チャプターファイルのエクスポート。&lt;/li&gt;&lt;/ul&gt;これらは最終的な動画では正しく適用されます。</translation>
+        <source>&lt;b&gt;Preview Limitations:&lt;/b&gt;&lt;br&gt;To speed up the preview, the following elements are not applied:&lt;ul&gt;&lt;li&gt;Picture-in-Picture (PinP) videos in the transition sections before and after the slide.&lt;/li&gt;&lt;li&gt;Audio normalization (loudnorm).&lt;/li&gt;&lt;li&gt;Embedded chapter markers and YouTube chapter file export.&lt;/li&gt;&lt;/ul&gt;These will be applied correctly in the final video.</source>
+        <translation>&lt;b&gt;プレビューの制限事項:&lt;/b&gt;&lt;br&gt;プレビューを高速化するため、以下の要素は適用されません:&lt;ul&gt;&lt;li&gt;スライド前後のトランジション区間における Picture-in-Picture (PinP) 動画。&lt;/li&gt;&lt;li&gt;音声の正規化 (loudnorm)。&lt;/li&gt;&lt;li&gt;埋め込みチャプターマーカーおよび YouTube チャプターファイルのエクスポート。&lt;/li&gt;&lt;/ul&gt;これらは最終的な動画では正しく適用されます。</translation>
     </message>
     <message>
         <location filename="../ssmm/ui_dialogs.py" line="78"/>
@@ -1739,7 +1750,7 @@ This is faster and useful for exporting a single slide video.</source>
     </message>
     <message>
         <location filename="../ssmm/settings_manager.py" line="79"/>
-        <location filename="../ssmm/settings_manager.py" line="428"/>
+        <location filename="../ssmm/settings_manager.py" line="424"/>
         <source>Project Settings (*.toml);;All Files (*)</source>
         <translation>プロジェクト設定 (*.toml);;すべてのファイル (*)</translation>
     </message>
@@ -1759,22 +1770,22 @@ This is faster and useful for exporting a single slide video.</source>
         <translation>DougaMeijin プロジェクトの展開先フォルダーを選択</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="396"/>
+        <location filename="../ssmm/settings_manager.py" line="392"/>
         <source>Project Folder Not Set</source>
         <translation>プロジェクトフォルダーが未設定です</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="396"/>
+        <location filename="../ssmm/settings_manager.py" line="392"/>
         <source>Please select a project folder before saving settings.</source>
         <translation>設定を保存する前に、プロジェクトフォルダーを選択してください。</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="402"/>
+        <location filename="../ssmm/settings_manager.py" line="398"/>
         <source>Save Project</source>
         <translation>プロジェクトを保存</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="402"/>
+        <location filename="../ssmm/settings_manager.py" line="398"/>
         <source>Save settings to the default location?
 
 ({0})</source>
@@ -1783,27 +1794,27 @@ This is faster and useful for exporting a single slide video.</source>
 ({0})</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="411"/>
+        <location filename="../ssmm/settings_manager.py" line="407"/>
         <source>Confirm Overwrite</source>
         <translation>上書きの確認</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="411"/>
+        <location filename="../ssmm/settings_manager.py" line="407"/>
         <source>&apos;{0}&apos; already exists. Do you want to overwrite it?</source>
         <translation>&apos;{0}&apos; は既に存在します。上書きしますか?</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="427"/>
+        <location filename="../ssmm/settings_manager.py" line="423"/>
         <source>Save Project Settings As...</source>
         <translation>プロジェクト設定に名前を付けて保存...</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="482"/>
+        <location filename="../ssmm/settings_manager.py" line="478"/>
         <source>Error during hash calculation</source>
         <translation>ハッシュ計算中のエラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="482"/>
+        <location filename="../ssmm/settings_manager.py" line="478"/>
         <source>Could not generate integrity hash. Settings will not be saved.
 
 Details: {0}</source>
@@ -1812,26 +1823,26 @@ Details: {0}</source>
 詳細: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="532"/>
+        <location filename="../ssmm/settings_manager.py" line="527"/>
         <source>Success</source>
         <translation>成功</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="532"/>
+        <location filename="../ssmm/settings_manager.py" line="527"/>
         <source>Project settings saved to:
 {0}</source>
         <translation>プロジェクト設定を次の場所に保存しました:
 {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="509"/>
-        <location filename="../ssmm/settings_manager.py" line="528"/>
+        <location filename="../ssmm/settings_manager.py" line="505"/>
+        <location filename="../ssmm/settings_manager.py" line="523"/>
         <source>Error</source>
         <translation>エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/settings_manager.py" line="509"/>
-        <location filename="../ssmm/settings_manager.py" line="528"/>
+        <location filename="../ssmm/settings_manager.py" line="505"/>
+        <location filename="../ssmm/settings_manager.py" line="523"/>
         <source>Failed to save settings: {0}</source>
         <translation>設定の保存に失敗しました: {0}</translation>
     </message>
@@ -1839,12 +1850,12 @@ Details: {0}</source>
 <context>
     <name>SlidePreviewDialog</name>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="598"/>
+        <location filename="../ssmm/ui_dialogs.py" line="601"/>
         <source>Slide {n} Preview</source>
         <translation>スライド {n} のプレビュー</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="614"/>
+        <location filename="../ssmm/ui_dialogs.py" line="617"/>
         <source>Preview is not available for this slide.</source>
         <translation>このスライドではプレビューを利用できません。</translation>
     </message>
@@ -1852,131 +1863,131 @@ Details: {0}</source>
 <context>
     <name>SlideTableManager</name>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="208"/>
+        <location filename="../ssmm/slide_table_manager.py" line="212"/>
         <source>Thumb Err</source>
         <translation>サムネイルエラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="210"/>
+        <location filename="../ssmm/slide_table_manager.py" line="214"/>
         <source>No Thumb</source>
         <translation>サムネイルなし</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="302"/>
+        <location filename="../ssmm/slide_table_manager.py" line="306"/>
         <source>None</source>
         <translation>なし</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="303"/>
+        <location filename="../ssmm/slide_table_manager.py" line="307"/>
         <source>No effects selected.</source>
         <translation>エフェクトが選択されていません。</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="307"/>
+        <location filename="../ssmm/slide_table_manager.py" line="311"/>
         <source>Selected effect: {0}</source>
         <translation>選択中のエフェクト: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="309"/>
+        <location filename="../ssmm/slide_table_manager.py" line="313"/>
         <source>{0} Effects...</source>
         <translation>{0} 個のエフェクト...</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="311"/>
+        <location filename="../ssmm/slide_table_manager.py" line="315"/>
         <source>Selected effects:
 - {0}</source>
         <translation>選択中のエフェクト:
 - {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="365"/>
+        <location filename="../ssmm/slide_table_manager.py" line="369"/>
         <source>Not validated</source>
         <translation>未検証</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="536"/>
+        <location filename="../ssmm/slide_table_manager.py" line="539"/>
         <source>Total Estimated Duration: Needs validation</source>
         <translation>推定合計時間: 検証が必要です</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="541"/>
+        <location filename="../ssmm/slide_table_manager.py" line="544"/>
         <source>Total Estimated Duration: {0}</source>
         <translation>推定合計時間: {0}</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="162"/>
+        <location filename="../ssmm/slide_table_manager.py" line="167"/>
         <source>Playback Error</source>
         <translation>再生エラー</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="163"/>
+        <location filename="../ssmm/slide_table_manager.py" line="168"/>
         <source>The material file could not be found:
 {path}</source>
         <translation>素材ファイルが見つかりませんでした:
 {path}</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="177"/>
+        <location filename="../ssmm/slide_table_manager.py" line="182"/>
         <source>Thumbnail</source>
         <translation>サムネイル</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="177"/>
+        <location filename="../ssmm/slide_table_manager.py" line="182"/>
         <source>Material</source>
         <translation>素材</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="177"/>
+        <location filename="../ssmm/slide_table_manager.py" line="182"/>
         <source>Play</source>
         <translation>再生</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="177"/>
+        <location filename="../ssmm/slide_table_manager.py" line="182"/>
         <source>Duration</source>
         <translation>長さ</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="178"/>
+        <location filename="../ssmm/slide_table_manager.py" line="183"/>
         <source>Audio Stream</source>
         <translation>音声ストリーム</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="178"/>
+        <location filename="../ssmm/slide_table_manager.py" line="183"/>
         <source>Chapter Title</source>
         <translation>チャプタータイトル</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="178"/>
+        <location filename="../ssmm/slide_table_manager.py" line="183"/>
         <source>PinP Position</source>
         <translation>PinP 位置</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="179"/>
+        <location filename="../ssmm/slide_table_manager.py" line="184"/>
         <source>PinP Scale (% of Height)</source>
         <translation>PinP サイズ (高さの%)</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="179"/>
+        <location filename="../ssmm/slide_table_manager.py" line="184"/>
         <source>PinP Effect</source>
         <translation>PinP エフェクト</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="180"/>
+        <location filename="../ssmm/slide_table_manager.py" line="185"/>
         <source>Interval to Next (sec)</source>
         <translation>次までの間隔 (秒)</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="180"/>
+        <location filename="../ssmm/slide_table_manager.py" line="185"/>
         <source>Transition to Next</source>
         <translation>次へのトランジション</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="203"/>
+        <location filename="../ssmm/slide_table_manager.py" line="207"/>
         <source>Double-click to enlarge</source>
         <translation>ダブルクリックで拡大</translation>
     </message>
     <message>
-        <location filename="../ssmm/slide_table_manager.py" line="337"/>
+        <location filename="../ssmm/slide_table_manager.py" line="341"/>
         <source>Play audio/video</source>
         <translation>音声/動画を再生</translation>
     </message>
@@ -1994,12 +2005,12 @@ Select a project folder to begin.</source>
 <context>
     <name>WaveformWidget</name>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="659"/>
+        <location filename="../ssmm/ui_dialogs.py" line="662"/>
         <source>Waveform not available</source>
         <translation>波形は利用できません</translation>
     </message>
     <message>
-        <location filename="../ssmm/ui_dialogs.py" line="659"/>
+        <location filename="../ssmm/ui_dialogs.py" line="662"/>
         <source>Generating waveform...</source>
         <translation>波形を生成しています...</translation>
     </message>
