@@ -270,7 +270,9 @@ Changes to video rendering are checked against the PinP render matrix, which ren
 SSMM_RENDER_MATRIX=1 pytest tests/test_render_matrix.py
 ```
 
-FFmpeg's behaviour differs between releases; GitHub Actions runs the whole suite, matrix included, with the distribution's FFmpeg and with the latest FFmpeg build. Locally, put another FFmpeg's `bin` folder first on `PATH` to test with it.
+FFmpeg's behaviour differs between releases, and Qt's between PySide6 versions; GitHub Actions runs the whole suite, matrix included, on Python 3.11 (PySide6 6.11) and 3.13 (PySide6 6.12), each with the distribution's FFmpeg and with the latest FFmpeg build. Locally, put another FFmpeg's `bin` folder first on `PATH` to test with it.
+
+`tests/test_ui_invariants.py` checks rules for every control of the step column (keyboard focus scrolls the control fully into view; a click, or a control disabling itself, never scrolls; the wheel never changes an unfocused value) at several font sizes and window heights, since where a control lands depends on both.
 
 ---
 

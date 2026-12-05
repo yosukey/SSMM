@@ -4,8 +4,8 @@ from PySide6.QtWidgets import (QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
                                QSizePolicy, QFormLayout, QLineEdit, QProgressBar,
                                QTabWidget, QWidget, QTableWidget, QSpacerItem,
                                QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame,
-                               QScrollArea)
-from PySide6.QtCore import QEvent, Qt, Signal, QSize
+                               QScrollArea, QApplication)
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize
 from PySide6.QtGui import QPainter, QPalette
 
 from ssmm import config
@@ -186,10 +186,25 @@ class VerticalScrollArea(QScrollArea):
     A control inside it that gets the focus from the keyboard (Tab, Shift+Tab or a
     shortcut) is scrolled into view, also when the focus comes from outside the area.
     Focus from a mouse click, or returning from a menu or dialog, does not scroll:
-    that would move a control away from under the pointer.
+    that would move a control away from under the pointer. Neither does the focus
+    that Qt moves on when the focused control is disabled or hidden (e.g. a button
+    that disables itself when clicked).
     """
 
     _KEYBOARD_FOCUS_REASONS = (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+    _moving_off_unusable = False
+
+    def focusNextPrevChild(self, next):
+        # Qt calls this both for Tab and when the focused control becomes unusable;
+        # QScrollArea's version scrolls to the new focus in either case.
+        current = QApplication.focusWidget()
+        if current is None or (current.isEnabled() and current.isVisible()):
+            return super().focusNextPrevChild(next)
+        self._moving_off_unusable = True
+        try:
+            return QWidget.focusNextPrevChild(self, next)
+        finally:
+            self._moving_off_unusable = False
 
     def setWidget(self, widget):
         super().setWidget(widget)
@@ -228,11 +243,31 @@ class VerticalScrollArea(QScrollArea):
         elif event.type() == QEvent.Wheel and watched in getattr(self, "_wheel_passthrough", ()):
             self.wheelEvent(event)
             return True
-        elif event.type() == QEvent.FocusIn and event.reason() in self._KEYBOARD_FOCUS_REASONS:
+        elif (event.type() == QEvent.FocusIn and event.reason() in self._KEYBOARD_FOCUS_REASONS
+              and not self._moving_off_unusable):
             widget = self.widget()
             if widget is not None and widget.isAncestorOf(watched):
-                self.ensureWidgetVisible(watched)
+                self._scroll_to_show(watched)
         return super().eventFilter(watched, event)
+
+    _FOCUS_MARGIN = 50
+
+    def _scroll_to_show(self, child):
+        """Scroll so that the whole of ``child`` is in view, with a margin where it fits.
+
+        ensureWidgetVisible is not used: for a line edit it only brings the text
+        cursor into view, which can leave part of the field outside the viewport.
+        A control taller than the viewport shows its top.
+        """
+        bar = self.verticalScrollBar()
+        view = self.viewport().height()
+        top = child.mapTo(self.widget(), QPoint(0, 0)).y()
+        bottom = top + child.height()
+        margin = min(self._FOCUS_MARGIN, max(0, (view - child.height()) // 2))
+        if child.height() > view or top - margin < bar.value():
+            bar.setValue(top - margin)
+        elif bottom + margin > bar.value() + view:
+            bar.setValue(bottom + margin - view)
 
 
 class Ui_MainWindow(object):

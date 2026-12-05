@@ -12,10 +12,12 @@ jobs:
     runs-on: ubuntu-latest
     # FFmpeg changes how it converts and tags video between releases, so the suite,
     # including the full PinP render matrix, runs on the distribution's FFmpeg and on
-    # the latest build.
+    # the latest build. Python 3.11 gets PySide6 6.11 and later Pythons get 6.12
+    # (see requirements.txt); Qt's focus and layout behaviour differs between them.
     strategy:
       fail-fast: false
       matrix:
+        python: ['3.11', '3.13']
         ffmpeg: [distribution, latest]
     env:
       QT_QPA_PLATFORM: offscreen
@@ -24,10 +26,10 @@ jobs:
       - name: Check out
         uses: actions/checkout@v5
 
-      - name: Set up Python 3.11
+      - name: Set up Python ${{ matrix.python }}
         uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python }}
 
       # FFmpeg for the rendering tests; the Qt libraries for the offscreen platform plugin.
       - name: Install system packages
