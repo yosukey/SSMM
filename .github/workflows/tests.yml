@@ -48,9 +48,13 @@ jobs:
       - name: Show FFmpeg version
         run: ffmpeg -version | head -n 1
 
+      # As in the README: pyqtdarktheme declares support only up to Python 3.11.
       - name: Install dependencies
         run: |
           python -m pip install -U pip
+          if python -c 'import sys; sys.exit(sys.version_info < (3, 12))'; then
+            pip install pyqtdarktheme==2.1.0 --ignore-requires-python
+          fi
           pip install -r requirements.txt pytest ruff
 
       - name: Lint (pyflakes rules)
