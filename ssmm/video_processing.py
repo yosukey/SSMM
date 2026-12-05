@@ -21,8 +21,10 @@ from ssmm import config
 from ssmm import pdf_utils
 from ssmm.utils import get_ffprobe_path
 from ssmm.ffmpeg_builder import FFmpegCommandBuilder
-from ssmm.media_utils import (display_aspect_ratio, find_project_pdf, quantize_duration,
-                              rotation_filters, slide_timeline)
+from ssmm.media_utils import (find_project_pdf, pinp_geometry, quantize_duration,
+                              rotation_filters, slide_timeline, source_color_matrix,
+                              chroma_key_filter, has_alpha_pix_fmt, is_paletted_pix_fmt,
+                              is_rgb_pix_fmt)
 from ssmm.slide_processor import SlideJob, SlideProcessorFactory
 from ssmm.watermark import render_watermark_overlay
 
@@ -110,8 +112,7 @@ class VideoProcessor(QObject):
     def cancel(self):
         # cancel() runs on the GUI thread, but QProcess is thread-affine and must not
         # be touched from here. Only flip the flag; the worker thread's own polling in
-        # _run_subprocess notices it and kills its QProcess safely. This removes both
-        # the check/start race window and the pid-reuse hazard of an os.kill-by-pid.
+        # _run_subprocess notices it and kills its QProcess safely.
         self._set_canceled(True)
 
     @Slot(ProjectModel, bool)
@@ -173,9 +174,8 @@ class VideoProcessor(QObject):
             timeout_ms = (timeout_sec * 1000) if timeout_sec is not None else config.FFMPEG_ENCODE_TIMEOUT_MS
             # Poll instead of a single blocking wait so a cancel raised on the GUI
             # thread is acted on within one poll interval by killing this QProcess
-            # here on the worker thread (the only thread allowed to touch it). This
-            # also closes the old check/start cancel race: a process started just
-            # after the entry check is killed on the very next poll.
+            # here on the worker thread (the only thread allowed to touch it). A
+            # process started just after the entry check is killed on the next poll.
             poll_ms = 200
             deadline = time.monotonic() + timeout_ms / 1000.0
             finished_normally = False
@@ -243,6 +243,42 @@ class VideoProcessor(QObject):
     @staticmethod
     def _intermediate_container_for(codec: str) -> str:
         return config.INTERMEDIATE_CONTAINER_AV1 if 'av1' in codec else config.INTERMEDIATE_CONTAINER
+
+    # Fill a leading gap with silence, so audio that starts after the file's first
+    # stream keeps its offset when the segments are joined.
+    _AUDIO_FROM_ZERO = "aresample=async=1:first_pts=0"
+    # Sources are converted to the BT.709 limited range the output is tagged with;
+    # swscale would otherwise use BT.601.
+    _RGB_TO_BT709 = "out_color_matrix=bt709:out_range=tv"
+    # Green spill suppression on a gbrap stream: G = min(G, max(R, B)), applied to
+    # every pixel. Skin tones, neutrals, blues and teal are unchanged; any colour
+    # whose green exceeds both R and B loses that excess, which removes the green
+    # fringe in edge pixels but also turns green or yellow-green subjects toward
+    # neutral or olive. Built from plane shuffles and blend lighten/darken, which is
+    # much faster than geq. Plane 0 of gbrap is G, 1 is B and 2 is R.
+    _GREEN_SPILL_LIMITER = (
+        "split=3[spill_g][spill_r][spill_b];"
+        "[spill_r]shuffleplanes=map0=2[spill_r0];"
+        "[spill_b]shuffleplanes=map0=1[spill_b0];"
+        "[spill_r0][spill_b0]blend=c0_mode=lighten[spill_rb];"
+        "[spill_g][spill_rb]blend=c0_mode=darken")
+
+    @classmethod
+    def _slide_background_filter(cls, width: int, height: int) -> str:
+        """Fit an RGB page into the output frame (black bars) as BT.709 YUV."""
+        return (f"scale={width}:{height}:force_original_aspect_ratio=decrease:{cls._RGB_TO_BT709},"
+                f"format=yuv420p,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1")
+
+    # Tags every encoded frame as limited-range BT.709. Recent FFmpeg takes the
+    # stream's colour tags from the frames (ignoring -color_primaries/-color_trc),
+    # and the MPEG-4 Part 2 bitstream carries none, so the container tags would
+    # otherwise be missing and players would fall back to BT.601 for SD sizes.
+    _TAG_BT709 = "format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+
+    @classmethod
+    def _watermark_overlay_chains(cls, base_label: str, watermark_input_index: int, out_label: str) -> list[str]:
+        return [f"[{watermark_input_index}:v]scale={cls._RGB_TO_BT709},format=yuva420p[wm]",
+                f"{base_label}[wm]overlay=x=0:y=0{out_label}"]
 
     def run_video_creation(self, project_model: ProjectModel):
         with SleepInhibitor(self.log_message.emit):
@@ -692,13 +728,12 @@ class VideoProcessor(QObject):
         # its frames lie on the output grid and '-t' yields exactly the quantized count.
         builder.add_input(image, ['-framerate', str(fps), '-loop', '1'])
 
-        filter_chains = [f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[v_scaled]"]
+        filter_chains = [f"[0:v]{self._slide_background_filter(width, height)}[v_scaled]"]
         final_video_stream = "[v_scaled]"
 
         if self.watermark_path:
             builder.add_input(self.watermark_path)
-            watermark_input_index = len(builder.inputs) - 1
-            filter_chains.append(f"{final_video_stream}[{watermark_input_index}:v]overlay=x=0:y=0[v_out]")
+            filter_chains += self._watermark_overlay_chains(final_video_stream, len(builder.inputs) - 1, "[v_out]")
             final_video_stream = "[v_out]"
 
         if audio_path:
@@ -720,7 +755,9 @@ class VideoProcessor(QObject):
 
         # Pad the audio and cut every stream with the output '-t', so the segment is
         # exactly the frame-quantized length the chapter math assumes.
-        filter_chains.append(f"{audio_source}apad[a_out]")
+        filter_chains.append(f"{final_video_stream}{self._TAG_BT709}[v_tagged]")
+        final_video_stream = "[v_tagged]"
+        filter_chains.append(f"{audio_source}{self._AUDIO_FROM_ZERO},apad[a_out]")
         builder.set_filter_complex(";".join(filter_chains))
 
         quantized_duration = quantize_duration(target_duration, fps)
@@ -728,72 +765,145 @@ class VideoProcessor(QObject):
                                   '-t', str(quantized_duration), '-r', str(fps)]
         self._execute_encoding(builder, output, params, codec)
 
+    @classmethod
+    def _pinp_video_filters(cls, slide: Slide, width: int, height: int, fps: int = 30) -> list[str]:
+        """Filters that turn the decoded PinP stream into the overlay of size width x height.
+
+        Effects are applied after scaling to the PinP size, so their strength does not
+        depend on the source resolution and a Circle stays round for anamorphic video.
+        Only the chroma key runs at source resolution, where the green edges are sharpest.
+        The returned filters form one chain; the spill limiter contains labelled
+        branches, so the chain may only appear once in a filtergraph.
+        """
+        effects = slide.video_effects
+        filters = []
+        pix_fmt = slide.tech_info.get('pix_fmt')
+        if (slide.tech_info.get('color_range') == 'pc' and isinstance(pix_fmt, str)
+                and not is_rgb_pix_fmt(pix_fmt) and not pix_fmt.startswith('yuvj')):
+            # Full-range YUV is brought to limited range first, from the probed range:
+            # older FFmpeg ignores the frame's range for high-bit-depth video, and a
+            # conversion it inserts on its own (e.g. for rotation) would drop it.
+            # (yuvj formats carry their range in the format itself.)
+            filters.append("scale=in_range=pc:out_range=tv")
+        if slide.tech_info.get('is_interlaced'):
+            filters.append("yadif")
+        # FFmpeg rebases the file to its earliest stream. When the video starts later
+        # (e.g. behind encoder-delayed audio), repeat its first frame from t=0 so the
+        # PinP is visible from the first output frame without shifting A/V sync.
+        # Rounding up shows each frame from the first output frame at or after its
+        # timestamp, as overlay does for any other input.
+        start_offset = slide.tech_info.get('start_offset') or 0
+        if isinstance(start_offset, (int, float)) and start_offset > 0:
+            filters.append(f"fps=fps={fps}:start_time=0:round=up")
+        # The input is decoded with -noautorotate, so the rotation is applied once here.
+        filters += rotation_filters(slide.tech_info.get('rotate'))
+
+        # Everything below ends in limited-range BT.709 YUV, the format the slides use.
+        # Transparent sources (e.g. QuickTime Animation, PNG) keep their alpha.
+        keep_alpha = has_alpha_pix_fmt(pix_fmt) or "Chroma" in effects
+        rgb, yuv = ("rgba", "yuva420p") if keep_alpha else ("rgb24", "yuv420p")
+        # The key works on full chroma resolution, so fine detail is not keyed away.
+        source_yuv = "yuva444p" if "Chroma" in effects else yuv
+        if is_rgb_pix_fmt(pix_fmt):
+            # RGB-coded video: convert it explicitly, since an automatic conversion
+            # would use BT.601. swscale converts palettes with BT.601 whatever the
+            # options, so they are expanded to RGB first.
+            matrix = 'bt709'
+            if is_paletted_pix_fmt(pix_fmt):
+                filters.append(f"format={rgb}")
+            filters.append(f"scale={cls._RGB_TO_BT709},format={source_yuv}")
+        else:
+            matrix = source_color_matrix(slide.tech_info)
+
+        if "Chroma" in effects:
+            # Key at source resolution, where the green edges are sharpest. The key is
+            # computed for limited range, so full-range video is converted first.
+            filters.append("scale=out_range=tv,format=yuva444p")
+            filters.append(chroma_key_filter(matrix))
+            # Remove the green spill in RGB, then convert to BT.709.
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format=gbrap")
+            filters.append(cls._GREEN_SPILL_LIMITER)
+            filters.append(f"scale={cls._RGB_TO_BT709},format=yuva420p")
+        elif matrix == 'bt709':
+            filters.append(f"scale={width}:{height}:out_range=tv,format={yuv}")
+        else:
+            # Other matrices (SD video is usually BT.601) are converted through RGB:
+            # swscale's direct YUV-to-YUV matrix conversion is inexact for some
+            # scaling ratios.
+            filters.append(f"scale={width}:{height}:in_color_matrix={matrix},format={rgb},"
+                           f"scale={cls._RGB_TO_BT709},format={yuv}")
+        # Each branch above ends in an explicit format, and the frames are tagged as
+        # what they now are (scale does not update the colorspace tag). Every colour
+        # conversion in this chain is explicit: FFmpeg inserts its own conversions
+        # between filters with different formats, and those may use BT.601. The
+        # render matrix test (tests/test_render_matrix.py) checks that the ones it
+        # inserts never change colours.
+        filters.append("setparams=colorspace=bt709:range=tv,setsar=1")
+
+        if "HFlip" in effects: filters.append("hflip")
+        if "VFlip" in effects: filters.append("vflip")
+        if "Blur" in effects:
+            # boxblur needs a radius below half the plane size (FFmpeg 7.1 and later
+            # reject one equal to it).
+            filters.append("boxblur=lr='min(5,(min(w,h)-1)/2)':cr='min(5,(min(cw,ch)-1)/2)'")
+        if "Pixelate" in effects:
+            # accurate_rnd keeps fully transparent areas at alpha 0.
+            filters.append(f"scale={max(1, width // 16)}:{max(1, height // 16)}:flags=bicubic+accurate_rnd,"
+                           f"scale={width}:{height}:flags=neighbor")
+
+        # The effects below keep the alpha of transparent sources.
+        if "Grayscale" in effects: filters.append("hue=s=0")
+        elif "Sepia" in effects:
+            # colorchannelmixer works in RGB; both conversions are explicit, since
+            # automatic ones may use BT.601.
+            filters.append(f"scale=in_color_matrix=bt709:in_range=tv,format={rgb},"
+                           "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,"
+                           f"scale={cls._RGB_TO_BT709},format={yuv}")
+        elif "Negative" in effects:
+            # Inverted within the limited range, so black becomes legal white and
+            # neutral grey stays neutral.
+            filters.append("lutyuv=y=negval:u=negval:v=negval")
+
+        if "Circle" in effects:
+            # Inscribed circle; the planes are copied and only the alpha plane is computed.
+            filters.append("format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':"
+                           "a='if(lt(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),alpha(X,Y),0)'")
+        elif "Vignette" in effects:
+            if keep_alpha:
+                # vignette has no alpha formats; the alpha plane goes around it.
+                # The format is pinned so that a preceding RGB effect (Sepia) cannot
+                # leave the split without an alpha plane.
+                filters.append("format=yuva420p,split[vig_c][vig_a];[vig_a]alphaextract[vig_m];"
+                               "[vig_c]vignette[vig_v];[vig_v][vig_m]alphamerge")
+            else:
+                filters.append("vignette")
+        return filters
+
     def _overlay_video_on_image(self, model, image, video, output, codec, slide: Slide):
         params = model.parameters
         fps = params.fps
         width, height = map(int, params.resolution.split('x'))
-        pos_info = config.VIDEO_POSITION_MAP.get(slide.video_position, config.VIDEO_POSITION_MAP['Center'])
 
-        aspect_ratio = display_aspect_ratio(slide.tech_info) or 16 / 9
-        target_pinp_height = round(height * slide.video_scale / 100.0 / 2) * 2
-        final_pinp_width = round(height * slide.video_scale / 100.0 * aspect_ratio / 2) * 2
+        geometry = pinp_geometry(slide.tech_info, slide.video_scale, slide.video_position, width, height)
+        if geometry is None:
+            raise ValueError(f"Could not determine the frame size of video '{Path(video).name}'.")
+        quantized_duration = quantize_duration(slide.duration, fps)
+        if quantized_duration <= 0:
+            raise ValueError(f"Could not determine a valid duration for video '{Path(video).name}'.")
 
-        filter_chains = [f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[bg]"]
-        current_stream = "[1:v]"
-
-        # 1. Pre-filters: deinterlace, then turn the frame upright (the input is
-        #    decoded with -noautorotate so the rotation is applied exactly once).
-        pre_filters = []
-        if slide.tech_info.get('is_interlaced'):
-            pre_filters.append("yadif")
-        pre_filters += rotation_filters(slide.tech_info.get('rotate'))
-        if pre_filters:
-            filter_chains.append(f"{current_stream}{','.join(pre_filters)}[fg_pre]")
-            current_stream = "[fg_pre]"
-
-        effects = slide.video_effects
-
-        # 2. Processing
-        processing_filters = []
-        if "HFlip" in effects: processing_filters.append("hflip")
-        if "VFlip" in effects: processing_filters.append("vflip")
-        if "Blur" in effects: processing_filters.append("boxblur=5")
-        if "Pixelate" in effects: processing_filters.append("scale=iw/16:ih/16,scale=iw*16:ih*16:flags=neighbor")
-        if processing_filters:
-            filter_chains.append(f"{current_stream}{','.join(processing_filters)}[fg_proc]")
-            current_stream = "[fg_proc]"
-
-        # 3. Color
-        color_filters = []
-        if "Grayscale" in effects: color_filters.append("format=gray")
-        elif "Sepia" in effects: color_filters.append("colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131")
-        elif "Negative" in effects: color_filters.append("negate")
-        if color_filters:
-            filter_chains.append(f"{current_stream}{','.join(color_filters)}[fg_color]")
-            current_stream = "[fg_color]"
-
-        # 4. Shape
-        shape_filters = []
-        if "Circle" in effects:
-            # Inscribed circle of the (already upright) frame.
-            shape_filters.append("format=yuva420p,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
-                                 "a='if(lt(pow(X-W/2,2)+pow(Y-H/2,2),pow(min(W,H)/2,2)),255,0)'")
-        elif "Chroma" in effects:
-            shape_filters.append(f"chromakey=color=green:similarity={config.CHROMA_KEY_SIMILARITY}:blend={config.CHROMA_KEY_BLEND}")
-        elif "Vignette" in effects:
-            shape_filters.append("vignette=eval=frame")
-        if shape_filters:
-            filter_chains.append(f"{current_stream}{','.join(shape_filters)}[fg_shape]")
-            current_stream = "[fg_shape]"
-
-        filter_chains.extend([
-            f"{current_stream}scale={final_pinp_width}:{target_pinp_height}[fg_scaled]",
-            f"[bg][fg_scaled]overlay=x={pos_info['x']}:y={pos_info['y']}:eof_action=pass[overlaid]"
-        ])
+        video_index = slide.tech_info.get('index')
+        video_source = f"[1:{video_index}]" if isinstance(video_index, int) else "[1:v:0]"
+        pinp_filters = self._pinp_video_filters(slide, geometry['width'], geometry['height'], fps)
+        filter_chains = [
+            f"[0:v]{self._slide_background_filter(width, height)}[bg]",
+            f"{video_source}{','.join(pinp_filters)}[fg]",
+            # 'repeat' holds the last video frame when the video stream ends before the
+            # segment (shorter than its audio, or a frame rate off the output grid).
+            f"[bg][fg]overlay=x={geometry['x']}:y={geometry['y']}:eof_action=repeat[overlaid]",
+        ]
         final_stream_name = "[overlaid]"
 
         builder = self._create_ffmpeg_builder()
-        quantized_duration = quantize_duration(slide.duration, fps)
         # The background still runs at the output frame rate; at the image2 default of
         # 25 fps its last frame can end before the segment (e.g. 55 of 56 frames at 60 fps).
         builder.add_input(image, ['-framerate', str(fps), '-loop', '1', '-t', str(quantized_duration)])
@@ -802,7 +912,7 @@ class VideoProcessor(QObject):
 
         if self.watermark_path:
             builder.add_input(self.watermark_path)
-            filter_chains.append(f"{final_stream_name}[2:v]overlay=x=0:y=0[out]")
+            filter_chains += self._watermark_overlay_chains(final_stream_name, len(builder.inputs) - 1, "[out]")
             final_stream_name = "[out]"
 
         if slide.audio_streams:
@@ -811,9 +921,11 @@ class VideoProcessor(QObject):
             silent_audio_input_index = len(builder.inputs)
             builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi'])
             audio_source = f"[{silent_audio_input_index}:a]"
+        filter_chains.append(f"{final_stream_name}{self._TAG_BT709}[v_tagged]")
+        final_stream_name = "[v_tagged]"
         # Audio shorter than the video is padded with silence instead of truncating
         # the whole segment (which would shift every following chapter).
-        filter_chains.append(f"{audio_source}apad[a_out]")
+        filter_chains.append(f"{audio_source}{self._AUDIO_FROM_ZERO},apad[a_out]")
 
         builder.set_filter_complex(";".join(filter_chains))
         builder.output_options = ['-map', final_stream_name, '-map', '[a_out]',
@@ -824,20 +936,23 @@ class VideoProcessor(QObject):
         temp_dir = output_path.parent
         prev_frame = temp_dir / f'prev_frame_{index}.png'
         next_frame = temp_dir / f'next_frame_{index}.png'
+        fps = model.parameters.fps
 
-        # Last frame of the previous segment: seek close to its end and let
-        # '-update 1' keep overwriting the image, so the file ends up holding the
+        # Last frame of the previous segment: seek a few frames before its end and
+        # let '-update 1' keep overwriting the image, so the file ends up holding the
         # final decoded frame (a plain '-sseof' can seek before the start of
         # sub-second clips and yield no frame at all).
-        prev_seek = max(0.0, self._get_media_duration(prev_video) - 1.0)
+        prev_seek = max(0.0, self._get_media_duration(prev_video) - 3.0 / fps)
         builder_prev = self._create_ffmpeg_builder()
         builder_prev.add_input(prev_video, ['-ss', str(prev_seek)])
-        builder_prev.set_output(prev_frame, ['-map', '0:v:0', '-update', '1'])
+        # The segments are BT.709; convert explicitly rather than trust their tags.
+        to_rgb = ['-vf', "scale=in_color_matrix=bt709:in_range=tv,format=rgb24"]
+        builder_prev.set_output(prev_frame, ['-map', '0:v:0'] + to_rgb + ['-update', '1'])
         self._run_subprocess(builder_prev.build())
 
         builder_next = self._create_ffmpeg_builder()
         builder_next.add_input(next_video)
-        builder_next.set_output(next_frame, ['-map', '0:v:0', '-frames:v', '1', '-update', '1'])
+        builder_next.set_output(next_frame, ['-map', '0:v:0'] + to_rgb + ['-frames:v', '1', '-update', '1'])
         self._run_subprocess(builder_next.build())
 
         # The grabbed frames come from rendered segments that already carry the watermark.
@@ -848,82 +963,55 @@ class VideoProcessor(QObject):
     def _build_interval(self, model, prev_frame: Path, next_frame: Path, slide_with_settings: Slide,
                         temp_dir: Path, codec: str, suffix: str, apply_watermark: bool,
                         output_path: Optional[Path] = None) -> Path:
-        """Build the interval between two slides from their boundary frames."""
-        fps = model.parameters.fps
+        """Build the interval between two slides from their boundary frames in one encode."""
+        params = model.parameters
+        fps = params.fps
+        width, height = map(int, params.resolution.split('x'))
         interval_duration = quantize_duration(slide_with_settings.interval_to_next, fps)
         output_path = output_path or self._segment_path(temp_dir, f"interval_{suffix}")
         ffmpeg_keyword = config.TRANSITION_MAPPINGS.get(slide_with_settings.transition_to_next)
 
-        if not ffmpeg_keyword:
+        builder = self._create_ffmpeg_builder()
+        for frame in (prev_frame, next_frame):
+            builder.add_input(frame, ['-framerate', str(fps), '-loop', '1', '-t', str(interval_duration)])
+        # The interval's audio is silence on both sides, so a fresh silent source is
+        # used instead of crossfading two silent tracks. (With xfade and acrossfade in
+        # one graph, FFmpeg drops the audio stream entirely at 3-5 fps.)
+        builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi', '-t', str(interval_duration)])
+        background = self._slide_background_filter(width, height)
+
+        if ffmpeg_keyword:
+            filter_chains = [f"[0:v]{background}[s0]", f"[1:v]{background}[s1]",
+                             f"[s0][s1]xfade=transition={ffmpeg_keyword}:duration={interval_duration}:offset=0[v]"]
+        else:
             # Hold the previous frame for the first half and the next frame for the
-            # second half. The two clips' frame counts sum exactly to the interval, so
-            # the segment matches the duration the chapter/metadata math assumes.
+            # second half; the frame counts sum exactly to the interval.
             total_frames = round(interval_duration * fps)
             first_frames = math.ceil(total_frames / 2)
             second_frames = total_frames - first_frames
-            clips = self._still_clips_from_frames(
-                model, [(prev_frame, first_frames / fps), (next_frame, second_frames / fps)],
-                codec, temp_dir, suffix, apply_watermark)
-            concat_list = self._write_concat_list(temp_dir / f'concat_interval_{suffix}.txt', clips)
-            builder = self._create_ffmpeg_builder()
-            builder.add_input(concat_list, ['-f', 'concat', '-safe', '0'])
-            builder.set_output(output_path, ['-c', 'copy'])
-            self._run_subprocess(builder.build())
-            self._cleanup_files(*clips, concat_list)
-        else:
-            clips = self._still_clips_from_frames(
-                model, [(prev_frame, interval_duration), (next_frame, interval_duration)],
-                codec, temp_dir, suffix, apply_watermark)
-            # The interval's audio is silence on both sides, so instead of crossfading
-            # the two silent tracks a fresh silent source is used. (With xfade and
-            # acrossfade in one graph, FFmpeg drops the audio stream entirely at very
-            # low frame rates such as 3-5 fps.)
-            filter_complex = f"[0:v][1:v]xfade=transition={ffmpeg_keyword}:duration={interval_duration}:offset=0[v]"
-            video_opts = self._get_video_encoding_options(model.parameters, pass_num=1, is_single_pass_override=True)
-            outputs = (['-map', '[v]', '-map', '2:a', '-c:v', codec] + video_opts
-                       + self._get_intermediate_audio_options(model.parameters)
-                       + ['-t', str(interval_duration), '-r', str(fps)])
-            builder = self._create_ffmpeg_builder()
-            builder.add_input(clips[0]).add_input(clips[1])
-            builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi', '-t', str(interval_duration)])
-            builder.set_filter_complex(filter_complex)
-            builder.set_output(output_path, outputs)
-            self._run_subprocess(builder.build())
-            self._cleanup_files(*clips)
+            filter_chains = [f"[0:v]{background},trim=end_frame={first_frames}[s0]"]
+            if second_frames > 0:
+                filter_chains += [f"[1:v]{background},trim=end_frame={second_frames},setpts=PTS-STARTPTS[s1]",
+                                  "[s0][s1]concat=n=2:v=1:a=0[v]"]
+            else:
+                filter_chains.append("[s0]null[v]")
+        video_stream = "[v]"
 
-        return output_path
+        if apply_watermark and self.watermark_path:
+            builder.add_input(self.watermark_path)
+            filter_chains += self._watermark_overlay_chains(video_stream, len(builder.inputs) - 1, "[v_out]")
+            video_stream = "[v_out]"
+        filter_chains.append(f"{video_stream}{self._TAG_BT709}[v_tagged]")
+        video_stream = "[v_tagged]"
 
-    def _still_clips_from_frames(self, model, frame_specs: list[tuple[Path, float]], codec: str,
-                                 temp_dir: Path, suffix: str, apply_watermark: bool) -> list[Path]:
-        """Encode each (frame, duration) pair into a still clip with silent audio."""
-        params = model.parameters
-        fps = params.fps
-        width, height = map(int, params.resolution.split('x'))
+        builder.set_filter_complex(";".join(filter_chains))
         video_opts = self._get_video_encoding_options(params, pass_num=1, is_single_pass_override=True)
-        audio_opts = self._get_intermediate_audio_options(params)
-
-        clips = []
-        for n, (frame_path, clip_duration) in enumerate(frame_specs):
-            clip_path = self._segment_path(temp_dir, f"still_{suffix}_{n}")
-            quantized_duration = quantize_duration(clip_duration, fps)
-            builder = self._create_ffmpeg_builder()
-            builder.add_input(frame_path, ['-framerate', str(fps), '-loop', '1'])
-            builder.add_input(config.SILENT_AUDIO_SOURCE, ['-f', 'lavfi', '-t', str(quantized_duration)])
-
-            filter_chains = [f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[v_scaled]"]
-            final_video_stream = "[v_scaled]"
-            if apply_watermark and self.watermark_path:
-                builder.add_input(self.watermark_path)
-                filter_chains.append(f"{final_video_stream}[2:v]overlay=x=0:y=0[v_out]")
-                final_video_stream = "[v_out]"
-            builder.set_filter_complex(";".join(filter_chains))
-
-            output_options = (['-map', final_video_stream, '-map', '1:a', '-c:v', codec] + video_opts + audio_opts
-                              + ['-t', str(quantized_duration), '-r', str(fps)])
-            builder.set_output(clip_path, output_options)
-            self._run_subprocess(builder.build())
-            clips.append(clip_path)
-        return clips
+        builder.set_output(output_path,
+                           ['-map', video_stream, '-map', '2:a', '-c:v', codec] + video_opts
+                           + self._get_intermediate_audio_options(params)
+                           + ['-t', str(interval_duration), '-r', str(fps)])
+        self._run_subprocess(builder.build())
+        return output_path
 
     def _get_media_duration(self, media_path: Path) -> float:
         try:
@@ -1058,7 +1146,7 @@ class VideoProcessor(QObject):
                 # map the CRF (0-51, lower is better) to -q:v (1-100, higher is better).
                 low, high = config.ENCODING_CRF_RANGE
                 clamped = max(low, min(high, value))
-                options.extend(['-q:v', str(round((high - clamped) / (high - low) * 100))])
+                options.extend(['-q:v', str(max(1, round((high - clamped) / (high - low) * 100)))])
             else:
                 options.extend(['-crf', str(value)])
                 if codec == 'libaom-av1':
@@ -1071,6 +1159,12 @@ class VideoProcessor(QObject):
                 maxrate = int(value * config.VBR_MAXRATE_MULTIPLIER)
                 bufsize = int(value * config.VBR_BUFSIZE_MULTIPLIER)
                 options.extend(['-maxrate', f'{maxrate}k', '-bufsize', f'{bufsize}k'])
+            else:
+                # -b:v alone is an average target; pin the rate to make it constant.
+                bufsize = int(value * config.CBR_BUFSIZE_MULTIPLIER)
+                options.extend(['-minrate', f'{value}k', '-maxrate', f'{value}k', '-bufsize', f'{bufsize}k'])
+                if 'nvenc' in codec or 'amf' in codec:
+                    options.extend(['-rc', 'cbr'])
 
         if not is_single_pass_override and params.encoding_pass == "TWO_PASS" and mode != "QUALITY":
             if codec in config.TWO_PASS_ENCODERS:

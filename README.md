@@ -264,6 +264,16 @@ pytest
 
 The tests need `ffmpeg`/`ffprobe` on `PATH` for the FFmpeg-based checks (they are skipped otherwise). On a machine without a display, set `QT_QPA_PLATFORM=offscreen`. The same checks run in GitHub Actions on every push and pull request.
 
+Changes to video rendering are checked against the PinP render matrix, which renders every effect combination for each kind of source (8/10-bit, 4:2:0/4:2:2/4:4:4, full range, RGB, palette, alpha, gray, rotated) and checks the frame count, the colours and transparency against a reference model, and that FFmpeg inserted no colour-changing conversion of its own. It takes a few minutes, so it runs only when asked:
+
+```terminal
+SSMM_RENDER_MATRIX=1 pytest tests/test_render_matrix.py
+```
+
+FFmpeg's behaviour differs between releases, and Qt's between PySide6 versions; GitHub Actions runs the whole suite, matrix included, on Python 3.11 (PySide6 6.11) and 3.13 (PySide6 6.12), each with the distribution's FFmpeg and with the latest FFmpeg build. Locally, put another FFmpeg's `bin` folder first on `PATH` to test with it.
+
+`tests/test_ui_invariants.py` checks rules for every control of the step column (keyboard focus scrolls the control fully into view; a click, or a control disabling itself, never scrolls; the wheel never changes an unfocused value) at several font sizes and window heights, since where a control lands depends on both.
+
 ---
 
 ## 🙏 Acknowledgments

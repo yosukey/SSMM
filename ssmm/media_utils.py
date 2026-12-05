@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 from typing import Optional
 
+from ssmm import config
+
 
 def quantize_duration(duration: float, fps: int) -> float:
     """Round a duration up to a whole number of frames at ``fps``."""
@@ -101,7 +103,7 @@ def display_dimensions(tech_info: dict) -> tuple[int, int]:
 def display_aspect_ratio(tech_info: dict) -> Optional[float]:
     """Displayed aspect ratio, honouring DAR metadata and rotation; None if unknown."""
     w, h = display_dimensions(tech_info)
-    if h <= 0:
+    if w <= 0 or h <= 0:
         return None
     aspect = w / h
     dar = _parse_ratio(tech_info.get('dar'))
@@ -109,6 +111,54 @@ def display_aspect_ratio(tech_info: dict) -> Optional[float]:
         # DAR describes the coded (un-rotated) frame; invert it for a quarter turn.
         aspect = (1.0 / dar) if is_quarter_turn(tech_info.get('rotate')) else dar
     return aspect
+
+
+def pinp_geometry(tech_info: dict, video_scale: float, video_position: Optional[str],
+                  output_width: int, output_height: int) -> Optional[dict]:
+    """Size and top-left position of the PinP video in the output frame.
+
+    Used by the renderer, the thumbnails and the validation report. The size is
+    rounded to even pixels (at least 2) for 4:2:0 encoding; an unknown position
+    falls back to ``Center``. Returns None if the video's dimensions are unknown.
+    """
+    aspect_ratio = display_aspect_ratio(tech_info)
+    if aspect_ratio is None:
+        return None
+
+    height_float = output_height * video_scale / 100.0
+    width = max(2, round(height_float * aspect_ratio / 2) * 2)
+    height = max(2, round(height_float / 2) * 2)
+
+    free_x, free_y = output_width - width, output_height - height
+    positions = {
+        'Center': (free_x / 2, free_y / 2),
+        'Upper Left': (0, 0),
+        'Upper Right': (free_x, 0),
+        'Bottom Left': (0, free_y),
+        'Bottom Right': (free_x, free_y),
+    }
+    x, y = positions.get(video_position, positions['Center'])
+    return {'x': math.floor(x), 'y': math.floor(y), 'width': width, 'height': height}
+
+
+def normalize_video_effects(effects) -> list[str]:
+    """Drop unknown/duplicate effects and resolve combinations the renderer cannot apply.
+
+    Applies the same rules as the effects dialog: at most one effect each from the
+    Shape and Color groups, and no Color, Blur or Pixelate together with Chroma.
+    """
+    if not isinstance(effects, (list, tuple)):
+        return []
+    result = []
+    for effect in effects:
+        if isinstance(effect, str) and effect in config.VIDEO_EFFECT_MAP and effect != "None" and effect not in result:
+            result.append(effect)
+    for group in ("Shape", "Color"):
+        members = [e for e in result if e in config.EFFECT_GROUPS[group]]
+        result = [e for e in result if e not in members[1:]]
+    if "Chroma" in result:
+        result = [e for e in result if e not in config.CHROMA_KEY_CONFLICTS]
+    return result
 
 
 def find_project_pdfs(folder: Optional[Path]) -> list[Path]:
@@ -128,3 +178,92 @@ def format_duration_suffix(total_seconds: float) -> str:
     total = int(round(max(0.0, total_seconds)))
     minutes, secs = divmod(total, 60)
     return f"{minutes}m{secs}s" if minutes > 0 else f"{secs}s"
+
+
+def plays_as_video(slide) -> bool:
+    """Whether a slide's material is treated as video in the UI (player, selection).
+
+    Probed materials follow their streams, so an audio-only .mp4/.mov is audio. When
+    probing failed (no stream information at all), fall back to the file extension.
+    """
+    if slide.is_video:
+        return True
+    if slide.tech_info or slide.audio_streams or not slide.filename:
+        return False
+    return slide.filename.lower().endswith(config.SUPPORTED_VIDEO_FORMATS)
+
+
+# ffprobe color_space values mapped to the scale filter's color matrix names.
+_SCALE_COLOR_MATRICES = {
+    'bt709': 'bt709',
+    'smpte170m': 'bt601',
+    'bt470bg': 'bt601',
+    'smpte240m': 'smpte240m',
+    'fcc': 'fcc',
+    'bt2020nc': 'bt2020',
+    'bt2020c': 'bt2020',
+}
+
+
+def source_color_matrix(tech_info: dict) -> str:
+    """The YUV matrix of a video stream, as a scale filter color matrix name.
+
+    Untagged streams follow the usual player convention: BT.601 below 720 lines,
+    BT.709 from 720 lines up.
+    """
+    tagged = _SCALE_COLOR_MATRICES.get(tech_info.get('color_space'))
+    if tagged:
+        return tagged
+    height = tech_info.get('height') or 0
+    return 'bt601' if isinstance(height, int) and 0 < height < 720 else 'bt709'
+
+
+# Luma coefficients (Kr, Kb) of the scale filter's color matrices.
+_MATRIX_COEFFICIENTS = {
+    'bt601': (0.299, 0.114),
+    'bt709': (0.2126, 0.0722),
+    'bt2020': (0.2627, 0.0593),
+    'smpte240m': (0.212, 0.087),
+    'fcc': (0.30, 0.11),
+}
+
+
+def chroma_key_filter(matrix: str) -> str:
+    """The chromakey filter with the key given in limited-range YUV of ``matrix``.
+
+    chromakey would otherwise convert the RGB key with BT.601, which misses the
+    key on BT.709 video. The input must already be limited range.
+    """
+    kr, kb = _MATRIX_COEFFICIENTS[matrix]
+    r, g, b = (c / 255 for c in config.CHROMA_KEY_COLOR_RGB)
+    y = kr * r + (1 - kr - kb) * g + kb * b
+    u = 128 + 224 * (b - y) / (2 * (1 - kb))
+    v = 128 + 224 * (r - y) / (2 * (1 - kr))
+    color = "0x80{:02X}{:02X}".format(*(max(0, min(255, round(c))) for c in (u, v)))
+    return (f"chromakey=color={color}:yuv=1:similarity={config.CHROMA_KEY_SIMILARITY}:"
+            f"blend={config.CHROMA_KEY_BLEND}")
+
+
+_RGB_PIX_FMT_PREFIXES = ('rgb', 'bgr', 'argb', 'abgr', 'gbr', '0rgb', '0bgr', 'x2rgb', 'x2bgr', 'pal8')
+
+
+def is_rgb_pix_fmt(pix_fmt) -> bool:
+    """Whether frames of this FFmpeg pixel format are RGB rather than YUV/gray."""
+    return isinstance(pix_fmt, str) and pix_fmt.startswith(_RGB_PIX_FMT_PREFIXES)
+
+
+_PALETTED_PIX_FMTS = {'pal8', 'rgb8', 'bgr8', 'rgb4', 'bgr4', 'rgb4_byte', 'bgr4_byte'}
+
+
+def is_paletted_pix_fmt(pix_fmt) -> bool:
+    """Whether swscale converts this RGB format through a palette (always with BT.601)."""
+    return pix_fmt in _PALETTED_PIX_FMTS
+
+
+def has_alpha_pix_fmt(pix_fmt) -> bool:
+    """Whether this FFmpeg pixel format carries an alpha channel."""
+    if not isinstance(pix_fmt, str):
+        return False
+    return (pix_fmt.startswith(('yuva', 'gbrap', 'ya', 'argb', 'abgr', 'rgba', 'bgra',
+                                'uyva', 'vuya', 'ayuv'))
+            or pix_fmt == 'pal8')

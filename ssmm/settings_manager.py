@@ -12,7 +12,7 @@ from ssmm.models import ProjectModel, ProjectParameters, Slide
 from ssmm import config
 from ssmm import dougameijin_importer
 from ssmm import pdf_utils
-from ssmm.media_utils import find_project_pdfs
+from ssmm.media_utils import find_project_pdfs, normalize_video_effects
 from ssmm.project_init import scan_materials
 
 # Option fields whose stored value is a key of the given config mapping. Settings
@@ -139,9 +139,6 @@ class SettingsManager(QObject):
         cached_pdf_hash = validation_info.get("pdf_file_hash")
         if not isinstance(cached_pdf_hash, str):
             cached_pdf_hash = None
-        if cached_pdf_hash:
-            self.main_window.validator.validated_pdf_hash = cached_pdf_hash
-            self.log_message.emit(f"[INFO] Loaded cached PDF hash: {cached_pdf_hash[:10]}...", 'app')
 
         loaded_params_dict = section("parameters", dict)
 
@@ -190,7 +187,11 @@ class SettingsManager(QObject):
 
         output_path_str = paths.get("output_folder")
         if isinstance(output_path_str, str) and output_path_str and Path(output_path_str).is_dir():
-            project_model.output_folder = Path(output_path_str)
+            if Path(output_path_str).resolve() == project_dir.resolve():
+                self.log_message.emit("[WARNING] The saved output folder is the project folder itself; "
+                                      "please select a different output folder.", 'app')
+            else:
+                project_model.output_folder = Path(output_path_str)
 
         project_model.parameters = ProjectParameters()
         for key, value in loaded_params_dict.items():
@@ -245,26 +246,28 @@ class SettingsManager(QObject):
             
             # Invalid cached values are dropped; they are recomputed from the PDF.
             p_hash = slide_settings.get("p_hash")
-            slide.p_hash = p_hash if isinstance(p_hash, str) and re.fullmatch(r"[0-9a-fA-F]+", p_hash) else None
+            slide.p_hash = p_hash if isinstance(p_hash, str) and re.fullmatch(config.P_HASH_PATTERN, p_hash) else None
             thumbnail = slide_settings.get("thumbnail_b64")
             slide.thumbnail_b64 = thumbnail if isinstance(thumbnail, str) and thumbnail else None
 
             if slide.is_video:
                 position = slide_settings.get("video_position", "Center")
-                slide.video_position = position if isinstance(position, str) and position in config.VIDEO_POSITION_MAP else "Center"
-                # Clamp the PinP scale to its valid range and drop any effect tokens
-                # that are not recognized, so a hand-edited file cannot inject values
-                # the UI and renderer do not understand.
+                slide.video_position = position if isinstance(position, str) and position in config.VIDEO_POSITIONS else "Center"
+                # Clamp the PinP scale to its valid range and drop unknown or
+                # conflicting effects, so a hand-edited file cannot inject values the
+                # UI and renderer do not understand.
                 ps_low, ps_high = config.PINP_SCALE_RANGE
                 try:
                     slide.video_scale = max(ps_low, min(ps_high, int(slide_settings.get("video_scale", config.DEFAULT_VIDEO_SCALE))))
                 except (TypeError, ValueError):
                     slide.video_scale = config.DEFAULT_VIDEO_SCALE
-                raw_effects = slide_settings.get("video_effects", [])
-                if isinstance(raw_effects, list):
-                    slide.video_effects = [e for e in raw_effects if isinstance(e, str) and e in config.VIDEO_EFFECT_MAP and e != "None"]
-                else:
-                    slide.video_effects = []
+                slide.video_effects = normalize_video_effects(slide_settings.get("video_effects", []))
+
+        # Set only once the load has succeeded; a failed load must not leave this
+        # file's hash attached to the project that stays open.
+        if cached_pdf_hash:
+            self.main_window.validator.validated_pdf_hash = cached_pdf_hash
+            self.log_message.emit(f"[INFO] Loaded cached PDF hash: {cached_pdf_hash[:10]}...", 'app')
 
         self.log_message.emit("[SUCCESS] Successfully loaded project settings.", 'app')
         return project_model
@@ -510,9 +513,8 @@ class SettingsManager(QObject):
             return False
 
         # Write atomically: write to a temp file in the same directory, fsync, then
-        # os.replace() into place. A crash, full disk, or write error mid-save can no
-        # longer truncate or corrupt the existing settings.toml (which the loader would
-        # otherwise silently discard, losing every per-slide setting).
+        # os.replace() into place, so a crash, full disk or write error mid-save
+        # cannot truncate or corrupt the existing settings.toml.
         tmp_path = file_path.with_name(file_path.name + f".tmp-{os.getpid()}")
         try:
             with open(tmp_path, 'w', encoding='utf-8') as f:

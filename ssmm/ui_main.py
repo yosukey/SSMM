@@ -3,8 +3,9 @@ from PySide6.QtWidgets import (QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
                                QTextEdit, QComboBox, QSpinBox, QCheckBox,
                                QSizePolicy, QFormLayout, QLineEdit, QProgressBar,
                                QTabWidget, QWidget, QTableWidget, QSpacerItem,
-                               QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame)
-from PySide6.QtCore import Qt, Signal, QSize
+                               QPlainTextEdit, QAbstractItemView, QHeaderView, QFrame,
+                               QScrollArea, QApplication)
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal, QSize
 from PySide6.QtGui import QPainter, QPalette
 
 from ssmm import config
@@ -76,6 +77,33 @@ class NoWheelSpinBox(QSpinBox):
         event.ignore()
 
 
+class _FocusedWheelMixin:
+    """Take wheel steps only once focused (click or Tab), so the wheel scrolls the
+    step column instead of silently changing a parameter under the pointer."""
+
+    def _init_focused_wheel(self):
+        # The default WheelFocus policy would let the wheel itself focus the widget.
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
+
+class FocusedWheelComboBox(_FocusedWheelMixin, QComboBox):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._init_focused_wheel()
+
+
+class FocusedWheelSpinBox(_FocusedWheelMixin, QSpinBox):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._init_focused_wheel()
+
+
 def wrap_cell_widget(widget: QWidget, h_margin: int = 6, v_margin: int = 4) -> QWidget:
     container = QWidget()
     layout = QVBoxLayout(container)
@@ -120,7 +148,7 @@ class SlideTableWidget(QTableWidget):
 
 
 def make_step_badge(number: int) -> QLabel:
-    """A small rounded, numbered badge that replaces the old emoji step markers.
+    """A small rounded, numbered step badge.
     Colors come from the app QSS via the 'stepBadge' object name."""
     badge = QLabel(str(number))
     badge.setObjectName("stepBadge")
@@ -152,17 +180,108 @@ def step_header_row(badge: QLabel, title_label: QLabel, trailing: QWidget | None
     return row
 
 
+class VerticalScrollArea(QScrollArea):
+    """Scrolls vertically only and keeps its content at the content's preferred width.
+
+    A control inside it that gets the focus from the keyboard (Tab, Shift+Tab or a
+    shortcut) is scrolled into view, also when the focus comes from outside the area.
+    Focus from a mouse click, or returning from a menu or dialog, does not scroll:
+    that would move a control away from under the pointer. Neither does the focus
+    that Qt moves on when the focused control is disabled or hidden (e.g. a button
+    that disables itself when clicked).
+    """
+
+    _KEYBOARD_FOCUS_REASONS = (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+    _moving_off_unusable = False
+
+    def focusNextPrevChild(self, next):
+        # Qt calls this both for Tab and when the focused control becomes unusable;
+        # QScrollArea's version scrolls to the new focus in either case.
+        current = QApplication.focusWidget()
+        if current is None or (current.isEnabled() and current.isVisible()):
+            return super().focusNextPrevChild(next)
+        self._moving_off_unusable = True
+        try:
+            return QWidget.focusNextPrevChild(self, next)
+        finally:
+            self._moving_off_unusable = False
+
+    def setWidget(self, widget):
+        super().setWidget(widget)
+        if widget is None:
+            return
+        # The content is built before it is set, so its controls are all known here.
+        for child in widget.findChildren(QWidget):
+            if child.focusPolicy() != Qt.NoFocus:
+                child.installEventFilter(self)
+
+    def _content_width(self) -> int:
+        widget = self.widget()
+        if widget is None:
+            return 0
+        return widget.sizeHint().width() + self.verticalScrollBar().sizeHint().width() + 2 * self.frameWidth()
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._content_width(), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self._content_width(), super().minimumSizeHint().height())
+
+    def scroll_on_wheel_over(self, widget):
+        """Scroll the area when the wheel turns over ``widget`` instead of letting
+        ``widget`` act on it (e.g. a tab bar switching tabs)."""
+        if not hasattr(self, "_wheel_passthrough"):
+            self._wheel_passthrough = set()
+        self._wheel_passthrough.add(widget)
+        widget.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        # The content's preferred width is only final once it is polished and laid
+        # out; let the parent layout re-read the hints whenever it changes.
+        if watched is self.widget() and event.type() == QEvent.LayoutRequest:
+            self.updateGeometry()
+        elif event.type() == QEvent.Wheel and watched in getattr(self, "_wheel_passthrough", ()):
+            self.wheelEvent(event)
+            return True
+        elif (event.type() == QEvent.FocusIn and event.reason() in self._KEYBOARD_FOCUS_REASONS
+              and not self._moving_off_unusable):
+            widget = self.widget()
+            if widget is not None and widget.isAncestorOf(watched):
+                self._scroll_to_show(watched)
+        return super().eventFilter(watched, event)
+
+    _FOCUS_MARGIN = 50
+
+    def _scroll_to_show(self, child):
+        """Scroll so that the whole of ``child`` is in view, with a margin where it fits.
+
+        ensureWidgetVisible is not used: for a line edit it only brings the text
+        cursor into view, which can leave part of the field outside the viewport.
+        A control taller than the viewport shows its top.
+        """
+        bar = self.verticalScrollBar()
+        view = self.viewport().height()
+        top = child.mapTo(self.widget(), QPoint(0, 0)).y()
+        bottom = top + child.height()
+        margin = min(self._FOCUS_MARGIN, max(0, (view - child.height()) // 2))
+        if child.height() > view or top - margin < bar.value():
+            bar.setValue(top - margin)
+        elif bottom + margin > bar.value() + view:
+            bar.setValue(bottom + margin - view)
+
+
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         title_version = f"v{MainWindow.__version__}" if MainWindow.__version__ != 'local-dev' else MainWindow.__version__
         MainWindow.setWindowTitle(f"Simple Slideshow Movie Maker {title_version}")
-        MainWindow.setMinimumSize(1200, 870)
+        MainWindow.setMinimumSize(1200, 600)
 
         MainWindow.select_project_folder_button = QPushButton(MainWindow.tr("Browse..."))
         MainWindow.project_folder_label = ClickableLabel("")
         MainWindow.project_folder_label.setObjectName("projectFolderLabel")
         MainWindow.project_folder_label.setWordWrap(False)
-        MainWindow.project_folder_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        # Ignored width: the elided path follows the column width and never widens it.
+        MainWindow.project_folder_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Maximum)
 
         MainWindow.validation_button = QPushButton(MainWindow.tr("Check Files"))
         MainWindow.validation_button.setObjectName("secondaryButton")
@@ -172,7 +291,7 @@ class Ui_MainWindow(object):
         MainWindow.output_folder_label = ClickableLabel("")
         MainWindow.output_folder_label.setObjectName("outputFolderLabel")
         MainWindow.output_folder_label.setWordWrap(False)
-        MainWindow.output_folder_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        MainWindow.output_folder_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Maximum)
 
         MainWindow.preview_button = QPushButton(MainWindow.tr("Create Preview"))
         MainWindow.preview_button.setObjectName("secondaryButton")
@@ -192,17 +311,17 @@ class Ui_MainWindow(object):
         MainWindow.basic_tab = QWidget()
         MainWindow.basic_layout = QFormLayout()
         MainWindow.resolution_label = QLabel(MainWindow.tr("Resolution:"))
-        MainWindow.resolution_combo = QComboBox()
+        MainWindow.resolution_combo = FocusedWheelComboBox()
         MainWindow.resolution_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.basic_layout.addRow(MainWindow.resolution_label, MainWindow.resolution_combo)
         
         MainWindow.codec_label = QLabel(MainWindow.tr("Codec:"))
-        MainWindow.codec_combo = QComboBox()
+        MainWindow.codec_combo = FocusedWheelComboBox()
         MainWindow.codec_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.basic_layout.addRow(MainWindow.codec_label, MainWindow.codec_combo)
         MainWindow.hardware_encoding_label = QLabel(MainWindow.tr("Hardware Encoding:"))
         
-        MainWindow.hardware_encoding_combo = QComboBox()
+        MainWindow.hardware_encoding_combo = FocusedWheelComboBox()
         MainWindow.hardware_encoding_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.basic_layout.addRow(MainWindow.hardware_encoding_label, MainWindow.hardware_encoding_combo)
         
@@ -213,15 +332,15 @@ class Ui_MainWindow(object):
         MainWindow.audio_tab = QWidget()
         audio_layout = QFormLayout(MainWindow.audio_tab)
         MainWindow.audio_bitrate_label = QLabel(MainWindow.tr("Audio Bitrate (-b:a):"))
-        MainWindow.audio_bitrate_combo = QComboBox()
+        MainWindow.audio_bitrate_combo = FocusedWheelComboBox()
         MainWindow.audio_bitrate_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         audio_layout.addRow(MainWindow.audio_bitrate_label, MainWindow.audio_bitrate_combo)
         MainWindow.audio_sample_rate_label = QLabel(MainWindow.tr("Audio Sample Rate (-ar):"))
-        MainWindow.audio_sample_rate_combo = QComboBox()
+        MainWindow.audio_sample_rate_combo = FocusedWheelComboBox()
         MainWindow.audio_sample_rate_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         audio_layout.addRow(MainWindow.audio_sample_rate_label, MainWindow.audio_sample_rate_combo)
         MainWindow.audio_channels_label = QLabel(MainWindow.tr("Audio Channels (-ac):"))
-        MainWindow.audio_channels_combo = QComboBox()
+        MainWindow.audio_channels_combo = FocusedWheelComboBox()
         MainWindow.audio_channels_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         audio_layout.addRow(MainWindow.audio_channels_label, MainWindow.audio_channels_combo)
         
@@ -233,7 +352,7 @@ class Ui_MainWindow(object):
         audio_layout.addRow(MainWindow.normalize_loudness_checkbox)
 
         MainWindow.normalize_loudness_mode_label = QLabel(MainWindow.tr("Mode:"))
-        MainWindow.normalize_loudness_mode_combo = QComboBox()
+        MainWindow.normalize_loudness_mode_combo = FocusedWheelComboBox()
         # The item data is the parameter value (a config.LOUDNORM_MODES key).
         for mode_key, mode_label in config.LOUDNORM_MODES.items():
             MainWindow.normalize_loudness_mode_combo.addItem(mode_label, mode_key)
@@ -252,23 +371,23 @@ class Ui_MainWindow(object):
 
         # FPS settings
         MainWindow.fps_label = QLabel(MainWindow.tr("FPS:"))
-        MainWindow.fps_combo = QComboBox()
+        MainWindow.fps_combo = FocusedWheelComboBox()
         MainWindow.fps_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         video_layout.addRow(MainWindow.fps_label, MainWindow.fps_combo)
 
         MainWindow.encoding_mode_label = QLabel(MainWindow.tr("Encoding Mode:"))
-        MainWindow.encoding_mode_combo = QComboBox()
+        MainWindow.encoding_mode_combo = FocusedWheelComboBox()
         video_layout.addRow(MainWindow.encoding_mode_label, MainWindow.encoding_mode_combo)
         
         MainWindow.value_label = QLabel(MainWindow.tr("Quality (0-51):"))
-        MainWindow.value_spin = QSpinBox()
+        MainWindow.value_spin = FocusedWheelSpinBox()
         # Initial range/value matching the CRF label; reconfigured at runtime by the encoding-mode handler.
         MainWindow.value_spin.setRange(0, 51)
         MainWindow.value_spin.setValue(23)
         video_layout.addRow(MainWindow.value_label, MainWindow.value_spin)
         
         MainWindow.pass_label = QLabel(MainWindow.tr("Passes:"))
-        MainWindow.pass_combo = QComboBox()
+        MainWindow.pass_combo = FocusedWheelComboBox()
         video_layout.addRow(MainWindow.pass_label, MainWindow.pass_combo)
         
         # Separator before the preview checkbox
@@ -295,26 +414,26 @@ class Ui_MainWindow(object):
         MainWindow.watermark_text_input = QLineEdit()
         MainWindow.watermark_layout.addRow(MainWindow.watermark_text_label, MainWindow.watermark_text_input)
         MainWindow.watermark_opacity_label = QLabel(MainWindow.tr("Opacity (%):"))
-        MainWindow.watermark_opacity_spin = QSpinBox()
+        MainWindow.watermark_opacity_spin = FocusedWheelSpinBox()
         MainWindow.watermark_opacity_spin.setRange(0, 100)
         MainWindow.watermark_opacity_spin.setSuffix(MainWindow.tr("%"))
         MainWindow.watermark_layout.addRow(MainWindow.watermark_opacity_label, MainWindow.watermark_opacity_spin)
         MainWindow.watermark_color_label = QLabel(MainWindow.tr("Color:"))
-        MainWindow.watermark_color_combo = QComboBox()
+        MainWindow.watermark_color_combo = FocusedWheelComboBox()
         MainWindow.watermark_color_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.watermark_layout.addRow(MainWindow.watermark_color_label, MainWindow.watermark_color_combo)
         MainWindow.watermark_fontsize_label = QLabel(MainWindow.tr("Font Size (% of video height):"))
-        MainWindow.watermark_fontsize_spin = QSpinBox()
+        MainWindow.watermark_fontsize_spin = FocusedWheelSpinBox()
         MainWindow.watermark_fontsize_spin.setRange(1, 100)
         MainWindow.watermark_fontsize_spin.setSuffix(MainWindow.tr("%"))
         MainWindow.watermark_layout.addRow(MainWindow.watermark_fontsize_label, MainWindow.watermark_fontsize_spin)
         MainWindow.watermark_fontfamily_label = QLabel(MainWindow.tr("Font Family:"))
-        MainWindow.watermark_fontfamily_combo = QComboBox()
+        MainWindow.watermark_fontfamily_combo = FocusedWheelComboBox()
         MainWindow.watermark_fontfamily_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.watermark_layout.addRow(MainWindow.watermark_fontfamily_label, MainWindow.watermark_fontfamily_combo)
         
         MainWindow.watermark_rotation_label = QLabel(MainWindow.tr("Rotation:"))
-        MainWindow.watermark_rotation_combo = QComboBox()
+        MainWindow.watermark_rotation_combo = FocusedWheelComboBox()
         MainWindow.watermark_rotation_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         MainWindow.watermark_layout.addRow(MainWindow.watermark_rotation_label, MainWindow.watermark_rotation_combo)
         
@@ -327,8 +446,7 @@ class Ui_MainWindow(object):
         # Main Controls
         MainWindow.progress_bar = QProgressBar()
         MainWindow.progress_bar.setVisible(True)
-        # Numbered badges replace the old emoji step markers (1️⃣…); the badge
-        # carries the step number so the label holds only the title.
+        # The badge carries the step number, so the label holds only the title.
         MainWindow.step1_badge = make_step_badge(1)
         MainWindow.step1_label = QLabel(MainWindow.tr("Select Project Folder"))
         MainWindow.step1_label.setProperty('class', 'stepLabel')
@@ -496,6 +614,11 @@ class Ui_MainWindow(object):
         MainWindow.ffmpeg_notice_label.setWordWrap(True)
         licenses_layout.addWidget(MainWindow.ffmpeg_notice_label)
 
+        # The text boxes scroll on their own; a smaller minimum lets the tab fit the
+        # 600 px minimum window height without clipping the notice below them.
+        for text_edit in (MainWindow.disclaimer_text_edit, MainWindow.font_license_text_edit,
+                          MainWindow.thirdparty_license_text_edit):
+            text_edit.setMinimumHeight(60)
         MainWindow.tabs.addTab(MainWindow.licenses_tab, MainWindow.tr("Licenses"))
 
 
@@ -564,9 +687,25 @@ class Ui_MainWindow(object):
         right_layout.addWidget(MainWindow.status_label)
         right_layout.addWidget(MainWindow.tabs)
 
+        # The step column scrolls when the window is shorter than its content
+        # (e.g. 1366x768 screens or 150% scaling), so Step 5 stays reachable.
+        left_container = QWidget()
+        left_container.setLayout(left_layout)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_scroll = VerticalScrollArea()
+        left_scroll.setWidget(left_container)
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFrameShape(QFrame.NoFrame)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # Not a Tab stop of its own; it scrolls focused controls into view.
+        left_scroll.setFocusPolicy(Qt.NoFocus)
+        left_scroll.scroll_on_wheel_over(MainWindow.parameters_tabs.tabBar())
+        left_scroll.viewport().setAutoFillBackground(False)
+        left_container.setAutoFillBackground(False)
+
         # -- Main Layout --
         main_layout = QHBoxLayout()
-        main_layout.addLayout(left_layout, stretch=1)
+        main_layout.addWidget(left_scroll, stretch=1)
         main_layout.addLayout(right_layout, stretch=4)
         MainWindow.setLayout(main_layout)
 

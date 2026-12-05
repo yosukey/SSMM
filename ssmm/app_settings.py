@@ -134,6 +134,14 @@ def add_recent_project(path: str) -> None:
     settings.sync()
 
 
+def remove_recent_project(path: str) -> None:
+    settings = _settings()
+    raw = settings.value(RECENT_PROJECTS_KEY, [])
+    items = [raw] if isinstance(raw, str) else list(raw or [])
+    settings.setValue(RECENT_PROJECTS_KEY, [p for p in items if p != str(path)])
+    settings.sync()
+
+
 def clear_recent_projects() -> None:
     settings = _settings()
     settings.remove(RECENT_PROJECTS_KEY)

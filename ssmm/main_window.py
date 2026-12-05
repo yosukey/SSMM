@@ -1,6 +1,7 @@
 # main_window.py
 import copy
 import datetime
+import html
 import json
 import re
 import threading
@@ -10,7 +11,7 @@ from urllib import request
 from packaging.version import InvalidVersion, parse as parse_version
 from typing import Optional, Callable
 
-from PySide6.QtCore import (QItemSelection, QItemSelectionModel, QObject, Qt,
+from PySide6.QtCore import (QEvent, QItemSelection, QItemSelectionModel, QObject, Qt,
                             QTimer, QUrl, Signal, QStandardPaths)
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QMovie,
                            QPalette, QTextCharFormat, QTextCursor, QShowEvent)
@@ -24,7 +25,7 @@ from ssmm import config
 from ssmm import pdf_utils
 from ssmm import project_init
 from ssmm.ffmpeg_installer import FFmpegInstaller
-from ssmm.media_utils import format_duration_suffix, slide_timeline
+from ssmm.media_utils import format_duration_suffix, plays_as_video, slide_timeline
 from ssmm.models import (AppState, ProjectModel, ProjectParameters, Slide,
                     ValidationMessages)
 from ssmm.settings_manager import SettingsManager
@@ -273,6 +274,14 @@ class MainWindow(QWidget):
         self._sync_model_to_ui()
 
         self.on_state_changed(None, self.state_machine.state)
+
+        for label in (self.project_folder_label, self.output_folder_label):
+            label.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Resize and watched in (self.project_folder_label, self.output_folder_label):
+            UIStateManager.elide_folder_label(watched)
+        return super().eventFilter(watched, event)
 
     def showEvent(self, event: QShowEvent):
         super().showEvent(event)
@@ -528,9 +537,8 @@ class MainWindow(QWidget):
         self.current_theme = app_theme.apply(QApplication.instance(), code)
         app_settings.set_theme(code)
 
-        # The slide table's selection colors are hardcoded per theme and were only
-        # applied once at construction; rebuild them so a runtime theme switch does
-        # not leave stale (wrong-theme) highlight colors on the table.
+        # The slide table's selection colors are fixed per theme; rebuild them so a
+        # runtime theme switch does not leave the previous theme's highlight colors.
         from ssmm.ui_main import slide_table_stylesheet
         self.slide_table.setStyleSheet(slide_table_stylesheet())
 
@@ -573,6 +581,7 @@ class MainWindow(QWidget):
                 self, self.tr("Project Not Found"),
                 self.tr("The project could not be found and will be removed from the recent list:\n\n{0}").format(path_str)
             )
+            app_settings.remove_recent_project(path_str)
             self._rebuild_recent_menu()
             return
         self._start_project_load(path)
@@ -1025,8 +1034,13 @@ class MainWindow(QWidget):
             self.run_ffmpeg_installation()
 
     def run_ffmpeg_installation(self):
-        # Release the previous dialog instead of leaking it (it was parented to the
-        # window, so closing alone never freed it).
+        if self.installer_thread is not None and self.installer_thread.isRunning():
+            # An install is already running; bring its dialog back instead.
+            self.progress_dialog.show()
+            self.progress_dialog.raise_()
+            return
+        # The dialog is parented to the window, so closing it does not free it;
+        # release the previous one explicitly.
         if self.progress_dialog is not None:
             self.progress_dialog.deleteLater()
         self.progress_dialog = InstallProgressDialog(self)
@@ -1034,6 +1048,7 @@ class MainWindow(QWidget):
         self.installer_thread = FFmpegInstaller()
         self.installer_thread.log_message.connect(self.update_install_progress)
         self.installer_thread.install_finished.connect(self.on_ffmpeg_install_finished)
+        self.progress_dialog.cancel_requested.connect(self.installer_thread.cancel)
         self.installer_thread.start()
         
     def update_install_progress(self, message):
@@ -1041,6 +1056,10 @@ class MainWindow(QWidget):
             self.progress_dialog.append_log(message)
 
     def on_ffmpeg_install_finished(self, success, message):
+        # After closeEvent the install was killed on purpose; do not report it or
+        # start the encoder test on workers that are already shut down.
+        if self._closing:
+            return
         try:
             if self.progress_dialog:
                 self.progress_dialog._is_running = False
@@ -1053,7 +1072,9 @@ class MainWindow(QWidget):
                 QMessageBox.warning(self, self.tr("Action Required"), self.tr("The installation process finished, but the tools could not be detected in the system's PATH.\n\nPlease restart the application for the changes to take effect."))
                 self.state_machine.transition_to(AppState.ERROR)
             else:
-                QMessageBox.critical(self, self.tr("Failed"), message)
+                # A cancel by the user needs no error report.
+                if not (self.installer_thread and self.installer_thread.was_canceled):
+                    QMessageBox.critical(self, self.tr("Failed"), message)
                 self.state_machine.transition_to(AppState.ERROR)
 
             if self.ffmpeg_installed:
@@ -1138,16 +1159,9 @@ class MainWindow(QWidget):
 
         # Populate the UI with the loaded data.
         self.slide_table_manager.populate_slide_table_from_model()
-        self.slide_table_manager.toggle_previews(self.preview_pinp_checkbox.isChecked())
 
         if not self.filename_input.text() and self.project_model.project_folder:
             self.filename_input.setText(self.project_model.project_folder.name)
-
-        # Record the successfully loaded project in the recent list. A DougaMeijin
-        # import is recorded as the extracted project folder: re-opening the .dmj
-        # would extract yet another copy of it.
-        # (The recent-list entry is recorded in on_state_changed, once the PDF check
-        # has accepted the project.)
 
         # A freshly loaded project matches its saved state; start clean.
         self._clear_dirty()
@@ -1313,6 +1327,9 @@ class MainWindow(QWidget):
             self.on_transient_worker_busy(
                 self.tr("A background task is still running. Please wait a moment and try again."))
             return
+        # Apply pending edits now; a debounce timer firing during validation would
+        # change the model and the app state while the worker reads them.
+        self._commit_active_editor()
         if not self._check_and_handle_pdf_changes():
             return
 
@@ -1378,14 +1395,13 @@ class MainWindow(QWidget):
             self.tabs.setCurrentWidget(self.validation_results_tab)
         
         self.slide_table_manager.populate_slide_table_from_model()
-        self.slide_table_manager.toggle_previews(self.preview_pinp_checkbox.isChecked())
 
     def on_validation_error(self, error_message: str):
         QMessageBox.critical(self, self.tr("Validation Error"), error_message)
         self.write_debug(f"[ERROR] Validation thread failed: {error_message}")
         self.has_validated_once = False
         messages = ValidationMessages()
-        messages.add_project_error(self.tr("Validation failed with an unexpected error: {0}").format(error_message))
+        messages.add_project_error(self.tr("Validation failed with an unexpected error: {0}").format(html.escape(error_message)))
         self.last_validation_messages = messages
         self.validation_results_text.setHtml(messages.assemble_html(theme=self.current_theme))
         self.state_machine.transition_to(AppState.READY_TO_VALIDATE)
@@ -1444,11 +1460,14 @@ class MainWindow(QWidget):
 
         self.video_creation_start_time = time.time()
         self.state_machine.transition_to(AppState.PROCESSING)
-        
-        self.project_model.parameters.filename_input = final_video_path.stem
-        
+
+        # The worker renders a snapshot, so the GUI thread never shares the model
+        # with it, and the resolved file name does not leak into the project.
+        render_model = copy.deepcopy(self.project_model)
+        render_model.parameters.filename_input = final_video_path.stem
+
         is_verbose = self.verbose_debug_checkbox.isChecked()
-        self.worker_manager.start_video_creation(self.project_model, is_verbose)
+        self.worker_manager.start_video_creation(render_model, is_verbose)
 
     def run_preview_generation(self):
         self._flush_pending_edits()
@@ -1478,7 +1497,7 @@ class MainWindow(QWidget):
             
             is_verbose = self.verbose_debug_checkbox.isChecked()
             self.worker_manager.start_preview_creation(
-                self.project_model, selected_slide_index, pdf_path, is_verbose, include_intervals
+                copy.deepcopy(self.project_model), selected_slide_index, pdf_path, is_verbose, include_intervals
             )
 
     def cancel_video_creation(self):
@@ -1505,8 +1524,7 @@ class MainWindow(QWidget):
             formatted_time = self._format_elapsed_time(elapsed_time)
             QMessageBox.information(self, self.tr('Success'), self.tr('{0} created successfully at {1}\nTime taken: {2}').format(process_name, message, formatted_time))
         elif message != "Canceled by user.":
-            # Use the translated noun as-is; lowercasing it breaks non-English text
-            # and only ever produced ASCII-cased English.
+            # Use the translated noun as-is; lowercasing it breaks non-English text.
             QMessageBox.critical(self, self.tr('Error'), self.tr('An error occurred during {0} creation:\n{1}').format(process_name, message))
         
         self.progress_bar.setValue(0)
@@ -1640,7 +1658,7 @@ class MainWindow(QWidget):
         is_processing = current_state in [
             AppState.PROCESSING, AppState.VALIDATING, AppState.CHECKING_ENCODERS,
             AppState.CANCELLING, AppState.LOADING_PROJECT
-        ]
+        ] or bool(self.installer_thread and self.installer_thread.isRunning())
 
         if is_processing:
             reply = QMessageBox.question(
@@ -1670,13 +1688,20 @@ class MainWindow(QWidget):
         self.worker_manager.shutdown_transient_worker()
 
         if self.installer_thread and self.installer_thread.isRunning():
-            # run() blocks in a package-manager subprocess, so quit() cannot stop it.
-            # Fall back to terminate() so the QThread is not destroyed while running
-            # (which would abort the process with a fatal Qt error on exit).
-            self.installer_thread.quit()
-            if not self.installer_thread.wait(5000):
+            # run() blocks reading a package-manager subprocess; killing it usually
+            # lets run() return. Processes it started (e.g. Homebrew's downloads) can
+            # keep the output pipe open, so terminate() follows after the timeout,
+            # and the QThread is never destroyed while running (a fatal Qt error on
+            # exit). The killed install still reports a failure, which
+            # on_ffmpeg_install_finished ignores while closing.
+            self.installer_thread.cancel()
+            if not self.installer_thread.wait(10000):
                 self.installer_thread.terminate()
                 self.installer_thread.wait()
+        if self.progress_dialog is not None:
+            # Its result is ignored while closing, so close the dialog here.
+            self.progress_dialog._is_running = False
+            self.progress_dialog.close()
 
         self.worker_manager.shutdown_persistent_workers()
 
@@ -1728,7 +1753,7 @@ class MainWindow(QWidget):
         default_color = self.debug_text.palette().color(QPalette.ColorRole.Text)
         ffmpeg_color = QColor("grey")
 
-        is_verbose_log = text.strip().startswith(('[DEBUG]', '[STATE_TRANSITION]'))
+        is_verbose_log = source == 'verbose_app' or text.strip().startswith(('[DEBUG]', '[STATE_TRANSITION]'))
         if (source == 'ffmpeg' or is_verbose_log) and not self.verbose_debug_checkbox.isChecked():
             return
 
@@ -1845,7 +1870,6 @@ class MainWindow(QWidget):
                 self.slide_table.blockSignals(False)
 
             self.slide_table_manager.populate_slide_table_from_model()
-            self.slide_table_manager.toggle_previews(self.preview_pinp_checkbox.isChecked())
             self.parameters_changed_event()
             QMessageBox.information(self, self.tr("Success"), self.tr("Settings have been applied to the selected slides."))
 
@@ -1861,7 +1885,7 @@ class MainWindow(QWidget):
         model = self.slide_table.model()
 
         for i, slide in enumerate(self.project_model.slides):
-            if slide.is_video:
+            if plays_as_video(slide):
                 top_left = model.index(i, 0)
                 bottom_right = model.index(i, self.slide_table.columnCount() - 1)
                 selection.select(top_left, bottom_right)
@@ -1876,10 +1900,10 @@ class MainWindow(QWidget):
         model = self.slide_table.model()
         
         for i, slide in enumerate(self.project_model.slides):
+            # An audio-only .mp4/.mov counts as audio.
             is_audio_only = (
-                slide.filename is not None and
-                not slide.is_video and
-                slide.filename.lower().endswith(config.SUPPORTED_AUDIO_FORMATS)
+                slide.filename not in (None, config.SILENT_MATERIAL_NAME) and
+                not plays_as_video(slide)
             )
             if is_audio_only:
                 top_left = model.index(i, 0)
@@ -1908,7 +1932,7 @@ class MainWindow(QWidget):
         # Returns False to signal "do not proceed"; it must not itself destroy the
         # loaded project. The load-path caller (on_state_changed) clears the project
         # on False, while the re-validation caller (run_validation) simply aborts,
-        # so an accidental Cancel here no longer discards unsaved slide edits.
+        # so an accidental Cancel here does not discard unsaved slide edits.
         if not self.project_model.project_folder or not self.project_model.project_folder.is_dir():
             return False
         try:

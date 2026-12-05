@@ -116,8 +116,19 @@ DEFAULT_VIDEO_SCALE = 50
 
 VBR_MAXRATE_MULTIPLIER = 1.5
 VBR_BUFSIZE_MULTIPLIER = 2.0
-CHROMA_KEY_SIMILARITY = 0.13
-CHROMA_KEY_BLEND = 0.02
+CBR_BUFSIZE_MULTIPLIER = 1.0
+# Chroma key: the hue at the centre of common green-screen greens (chroma-key
+# green #00B140 lit, bright or in shadow, and digital #00FF00). chromakey compares
+# chroma (U/V) only, so the key's brightness does not matter. Within SIMILARITY
+# the pixel is fully transparent; it fades back in over the next BLEND, so skin
+# tones, neutrals, teal and yellow-green stay opaque. (The spill limiter applied
+# after the key still shifts yellow-green toward olive.)
+CHROMA_KEY_COLOR_RGB = (0x28, 0xE0, 0x38)
+CHROMA_KEY_SIMILARITY = 0.14
+CHROMA_KEY_BLEND = 0.03
+# A page p-hash as stored in settings.toml: imagehash.phash() with the default
+# 8x8 hash, i.e. 16 hex digits.
+P_HASH_PATTERN = r"[0-9a-fA-F]{16}"
 ENCODER_TEST_RESOLUTION = "320x240"
 ENCODER_TEST_FRAMERATE = "30"
 ENCODER_TEST_DURATION_S = 1
@@ -223,13 +234,7 @@ TRANSITION_MAPPINGS = {
     "Pixelize": "pixelize"
 }
 
-VIDEO_POSITION_MAP = {
-    'Center': {'x': '(main_w-overlay_w)/2', 'y': '(main_h-overlay_h)/2'},
-    'Upper Left': {'x': '0', 'y': '0'},
-    'Upper Right': {'x': 'main_w-overlay_w', 'y': '0'},
-    'Bottom Left': {'x': '0', 'y': 'main_h-overlay_h'},
-    'Bottom Right': {'x': 'main_w-overlay_w', 'y': 'main_h-overlay_h'},
-}
+VIDEO_POSITIONS = ('Center', 'Upper Left', 'Upper Right', 'Bottom Left', 'Bottom Right')
 
 VIDEO_EFFECT_MAP = {
     "None": "None",
@@ -253,6 +258,8 @@ EFFECT_GROUPS = {
     "Color": ["Grayscale", "Sepia", "Negative"],
     "Processing": ["HFlip", "VFlip", "Blur", "Pixelate"]
 }
+# Effects that cannot be combined with the chroma key.
+CHROMA_KEY_CONFLICTS = EFFECT_GROUPS["Color"] + ["Blur", "Pixelate"]
 
 ENCODER_TO_HARDWARE_MAP = {
     encoder_name: hw_name

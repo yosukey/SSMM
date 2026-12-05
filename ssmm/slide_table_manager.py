@@ -14,7 +14,7 @@ from ssmm import config
 from ssmm import theme as app_theme
 from ssmm.models import ProjectModel
 from ssmm.validator import ProjectValidator
-from ssmm.media_utils import find_project_pdf
+from ssmm.media_utils import find_project_pdf, plays_as_video
 from ssmm.ui_helpers import (fitted_page_width, letterbox_pixmap, render_pdf_page_to_pixmap,
                              superimpose_pinp_info, superimpose_watermark)
 from ssmm.ui_main import wrap_cell_widget, ClickableLabel, NoWheelComboBox, NoWheelSpinBox
@@ -70,6 +70,8 @@ class SlideTableManager(QObject):
         self.update_slide_info_from_cache()
         self._build_slide_table()
         self.calculate_and_display_total_duration()
+        # The rebuilt rows hold the bare page; add letterbox, PinP box and watermark.
+        self.refresh_all_thumbnails()
 
     def clear_caches(self):
         self.thumbnail_cache.clear()
@@ -137,8 +139,11 @@ class SlideTableManager(QObject):
             pixmap = self.thumbnail_cache.get(row_index)
 
         params = self.project_model.parameters
+        slide = self.project_model.slides[row_index]
         if pixmap is not None:
             pixmap = letterbox_pixmap(pixmap, output_width, output_height)
+        if pixmap is not None and self.previews_enabled and slide.is_video:
+            pixmap = superimpose_pinp_info(pixmap, slide, output_width, output_height)
         if pixmap is not None and params.add_watermark and params.watermark_text:
             pixmap = superimpose_watermark(pixmap, params)
 
@@ -164,8 +169,8 @@ class SlideTableManager(QObject):
             )
             return
 
-        is_video = slide.is_video or slide.filename.lower().endswith(config.SUPPORTED_VIDEO_FORMATS)
-        dialog = MediaPlayerDialog(material_path, is_video, parent=self.table)
+        # An audio-only .mp4/.mov opens with the waveform view.
+        dialog = MediaPlayerDialog(material_path, plays_as_video(slide), parent=self.table)
         dialog.exec()
 
     def _build_slide_table(self):
@@ -183,8 +188,7 @@ class SlideTableManager(QObject):
             self.table.setHorizontalHeaderLabels(headers)
             self.table.setRowCount(len(self.project_model.slides))
 
-            # Always offer the unassigned option so any row can be returned to
-            # unassigned (previously only rows that were unassigned at build time had it).
+            # Always offer the unassigned option so any row can be returned to unassigned.
             all_material_choices = [config.UNASSIGNED_MATERIAL_NAME, config.SILENT_MATERIAL_NAME] + self.project_model.available_materials
 
             for idx, slide in enumerate(self.project_model.slides):
@@ -410,7 +414,7 @@ class SlideTableManager(QObject):
         # PinP settings (Columns 5, 6, 7)
         if slide.is_video:
             pos_combo = NoWheelComboBox()
-            self._populate_combo_with_tooltips(pos_combo, list(config.VIDEO_POSITION_MAP.keys()))
+            self._populate_combo_with_tooltips(pos_combo, list(config.VIDEO_POSITIONS))
             pos_combo.setCurrentText(slide.video_position or "Center")
             pos_combo.currentTextChanged.connect(partial(self.on_table_item_changed, idx, "video_position", pos_combo))
             pos_container = self._create_centered_widget(pos_combo)
@@ -474,8 +478,7 @@ class SlideTableManager(QObject):
         v_scroll_bar.setValue(current_scroll_pos)
     
     def _debounce_action(self, timer_key: str, action: Callable[[], None], delay_ms: int):
-        # Reuse a single timer per key. Creating a fresh QTimer on every change (each
-        # keystroke/spin step) leaked a dead timer object for the manager's lifetime.
+        # Reuse a single timer per key instead of creating one per keystroke/spin step.
         timer = self.timers.get(timer_key)
         if timer is None:
             timer = QTimer(self)

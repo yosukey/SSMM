@@ -262,6 +262,12 @@ class UIStateManager:
             label.setToolTip("")
             return
         path_str = str(path_obj.resolve())
-        elided_text = label.fontMetrics().elidedText(path_str, Qt.ElideMiddle, label.width())
-        label.setText(elided_text)
         label.setToolTip(path_str)
+        self.elide_folder_label(label)
+
+    @staticmethod
+    def elide_folder_label(label):
+        # The full path is kept in the tooltip; re-run this when the label is resized.
+        path_str = label.toolTip()
+        if path_str:
+            label.setText(label.fontMetrics().elidedText(path_str, Qt.ElideMiddle, label.width()))

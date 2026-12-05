@@ -6,12 +6,11 @@ from pathlib import Path
 from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFont
-from PySide6.QtCore import QBuffer, QIODevice
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
 
 from ssmm import config
 from ssmm import pdf_utils
-from ssmm.media_utils import display_aspect_ratio
+from ssmm.media_utils import pinp_geometry
 from ssmm.models import Slide, ProjectParameters
 from ssmm.utils import resolve_resource_path, get_ffmpeg_path
 from ssmm.watermark import render_watermark_overlay
@@ -86,105 +85,56 @@ def render_pdf_page_to_pixmap(pdf_path: Optional[Path], page_index: int, target_
         pdf_utils.close_pdf(doc)
 
 
-def _draw_pinp_overlay(draw: ImageDraw.ImageDraw, geometry: dict, video_effects: list[str], font: ImageFont.FreeTypeFont):
+def _draw_pinp_overlay(base_image: Image.Image, geometry: dict, video_effects: list[str],
+                       font: ImageFont.FreeTypeFont) -> Image.Image:
+    """Blend the PinP box (or circle) and its effect labels onto ``base_image``."""
     x, y, w, h = geometry['x'], geometry['y'], geometry['w'], geometry['h']
-    
+
+    # Drawing a translucent fill straight onto an RGBA image replaces the pixels
+    # instead of blending them, so draw on a transparent layer and composite it.
+    overlay = Image.new("RGBA", base_image.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
     if "Circle" in video_effects:
-        mask_img = Image.new("L", draw.im.size, 0)
-        draw_mask = ImageDraw.Draw(mask_img)
-        
-        diameter = min(w, h)
-        radius = diameter / 2
-        center_x = x + w / 2
-        center_y = y + h / 2
+        radius = min(w, h) / 2
+        center_x, center_y = x + w / 2, y + h / 2
         circle_bounds = [center_x - radius, center_y - radius, center_x + radius, center_y + radius]
-        
-        draw_mask.ellipse(circle_bounds, fill=255)
-        
-        box = (0, 0, *draw.im.size)
-        draw.im.paste(config.PINP_OVERLAY_FILL_COLOR, box, mask_img.im)
-        
+        draw.ellipse(circle_bounds, fill=config.PINP_OVERLAY_FILL_COLOR, outline=config.PINP_OVERLAY_OUTLINE_COLOR, width=1)
         draw.rectangle([x, y, x + w, y + h], outline=config.PINP_OVERLAY_OUTLINE_COLOR, width=1)
-        draw.ellipse(circle_bounds, outline=config.PINP_OVERLAY_OUTLINE_COLOR, width=1)
     else:
         draw.rectangle([x, y, x + w, y + h], fill=config.PINP_OVERLAY_FILL_COLOR, outline=config.PINP_OVERLAY_OUTLINE_COLOR, width=1)
 
     effect_label_map = {
-        "Chroma": "Chroma", "Vignette": "Vignette", "HFlip": "Flip H", 
-        "VFlip": "Flip V", "Grayscale": "B&W", "Sepia": "Sepia", 
+        "Chroma": "Chroma", "Vignette": "Vignette", "HFlip": "Flip H",
+        "VFlip": "Flip V", "Grayscale": "B&W", "Sepia": "Sepia",
         "Negative": "Neg", "Blur": "Blur", "Pixelate": "Pixel"
     }
-    
     labels_to_draw = [label for key, label in effect_label_map.items() if key in video_effects]
-
     if labels_to_draw:
-        parts = []
-        for i, label in enumerate(labels_to_draw):
-            parts.append(f"[{label}]")
-            if (i + 1) % 2 == 0 and (i + 1) < len(labels_to_draw):
-                parts.append("\n")
-            else:
-                parts.append(" ")
-        
-        text = "".join(parts).strip()
+        # Two labels per line.
+        lines = [" ".join(f"[{label}]" for label in labels_to_draw[i:i + 2])
+                 for i in range(0, len(labels_to_draw), 2)]
+        # A box wider than the frame starts off-screen; keep the text visible.
+        text_x = max(x, 0) + 3
+        text_y = max(y, 0) + 1
+        draw.text((text_x, text_y), "\n".join(lines), font=font, fill="black")
 
-        text_x = x + 3
-        text_y = y + 1
-        draw.text((text_x, text_y), text, font=font, fill="black")
+    return Image.alpha_composite(base_image.convert("RGBA"), overlay)
 
 def calculate_pinp_geometry(slide: Slide, output_width: int, output_height: int) -> dict | None:
     if not slide.is_video:
         return None
-
-    # Same aspect computation as the renderer (DAR metadata and rotation aware).
-    aspect_ratio = display_aspect_ratio(slide.tech_info)
-    if aspect_ratio is None:
-        return None
-
-    scale_percent = slide.video_scale / 100.0
-    final_height_float = output_height * scale_percent
-    final_width_float = final_height_float * aspect_ratio
-
-    final_width = round(final_width_float / 2) * 2
-    final_height = round(final_height_float / 2) * 2
-
-    position_key = slide.video_position
-    pos_x, pos_y = 0.0, 0.0
-    if position_key == 'Center':
-        pos_x = (output_width - final_width) / 2
-        pos_y = (output_height - final_height) / 2
-    elif position_key == 'Upper Left':
-        pos_x, pos_y = 0, 0
-    elif position_key == 'Upper Right':
-        pos_x = output_width - final_width
-        pos_y = 0
-    elif position_key == 'Bottom Left':
-        pos_x = 0
-        pos_y = output_height - final_height
-    elif position_key == 'Bottom Right':
-        pos_x = output_width - final_width
-        pos_y = output_height - final_height
-
-    return {
-        'x': round(pos_x),
-        'y': round(pos_y),
-        'width': final_width,
-        'height': final_height
-    }
+    return pinp_geometry(slide.tech_info, slide.video_scale, slide.video_position, output_width, output_height)
 
 def qimage_to_pil(qimage: QImage) -> Image.Image:
-    buffer = QBuffer()
-    buffer.open(QIODevice.ReadWrite)
-    qimage.save(buffer, "PNG")
-    pil_im = Image.open(io.BytesIO(buffer.data()))
-    return pil_im.convert("RGBA")
+    rgba = qimage.convertToFormat(QImage.Format_RGBA8888)
+    data = bytes(rgba.constBits())[:rgba.sizeInBytes()]
+    return Image.frombuffer("RGBA", (rgba.width(), rgba.height()), data, "raw", "RGBA", rgba.bytesPerLine(), 1).copy()
 
 def pil_to_qimage(pil_im: Image.Image) -> QImage:
-    buffer = io.BytesIO()
-    pil_im.save(buffer, "PNG")
-    qimage = QImage()
-    qimage.loadFromData(buffer.getvalue(), "PNG")
-    return qimage
+    rgba = pil_im.convert("RGBA")
+    data = rgba.tobytes("raw", "RGBA")
+    # QImage shares the buffer; copy() detaches before `data` is freed.
+    return QImage(data, rgba.width, rgba.height, rgba.width * 4, QImage.Format_RGBA8888).copy()
 
 def letterbox_to_output(image: Image.Image, output_width: int, output_height: int) -> Image.Image:
     """Fit ``image`` into a canvas with the output aspect ratio, padding with black.
@@ -220,8 +170,7 @@ def letterbox_pixmap(base_pixmap: QPixmap, output_width: int, output_height: int
         canvas_w, canvas_h = img_w, max(1, round(img_w / target_aspect))
     else:
         canvas_w, canvas_h = max(1, round(img_h * target_aspect)), img_h
-    # Composite with QPainter: no PIL/PNG round trip, which took seconds for a
-    # page rendered at 4K output width.
+    # Composite with QPainter; a PIL/PNG round trip takes seconds at 4K width.
     canvas = QPixmap(canvas_w, canvas_h)
     canvas.fill(QColor("black"))
     painter = QPainter(canvas)
@@ -240,30 +189,25 @@ def _create_preview_image(base_image: Image.Image, slide: Slide, output_width: i
     if not pinp_geometry:
         return base_image
 
-    image_with_overlay = base_image.copy()
-    draw = ImageDraw.Draw(image_with_overlay, "RGBA")
-
-    try:
-        preview_h = image_with_overlay.size[1]
-        font_size = max(10, int(preview_h * 0.1))
-        font_path = resolve_resource_path("resources/fonts/NotoSans-Regular.ttf")
-        font = ImageFont.truetype(str(font_path), font_size)
-    except Exception:
-        font = ImageFont.load_default()
-
-    thumb_w, thumb_h = image_with_overlay.size
+    thumb_w, thumb_h = base_image.size
     scale_x = thumb_w / output_width
     scale_y = thumb_h / output_height
-    
     scaled_geometry = {
         'x': pinp_geometry['x'] * scale_x,
         'y': pinp_geometry['y'] * scale_y,
         'w': pinp_geometry['width'] * scale_x,
         'h': pinp_geometry['height'] * scale_y
     }
-    
-    _draw_pinp_overlay(draw, scaled_geometry, slide.video_effects, font)
-    return image_with_overlay
+
+    try:
+        # Sized to the frame, but small enough for two lines to fit in the PinP box.
+        font_size = max(10, int(min(thumb_h * 0.1, scaled_geometry['h'] * 0.4)))
+        font_path = resolve_resource_path("resources/fonts/NotoSans-Regular.ttf")
+        font = ImageFont.truetype(str(font_path), font_size)
+    except Exception:
+        font = ImageFont.load_default()
+
+    return _draw_pinp_overlay(base_image, scaled_geometry, slide.video_effects, font)
 
 def superimpose_pinp_info(base_pixmap: QPixmap, slide: Slide, output_width: int, output_height: int) -> QPixmap:
     pil_image = qimage_to_pil(base_pixmap.toImage())
@@ -296,10 +240,10 @@ def create_pinp_preview_for_report(base_slide_image: Optional[Image.Image], slid
             base_slide_image = letterbox_to_output(base_slide_image, output_width, output_height)
             base_w, base_h = base_slide_image.size
             preview_height = int(preview_width * (base_h / base_w))
-            image = base_slide_image.resize((preview_width, preview_height), Image.Resampling.LANCZOS).convert("RGBA")
+            image = base_slide_image.resize((preview_width, preview_height), Image.Resampling.LANCZOS)
         else:
             preview_height = int(preview_width * (output_height / output_width))
-            image = Image.new('RGBA', (preview_width, preview_height), color=config.PINP_VALIDATION_PREVIEW_BG_COLOR)
+            image = Image.new('RGB', (preview_width, preview_height), color=config.PINP_VALIDATION_PREVIEW_BG_COLOR)
             draw = ImageDraw.Draw(image)
             draw.rectangle([0, 0, preview_width - 1, preview_height - 1], outline=config.PINP_VALIDATION_PREVIEW_OUTLINE_COLOR, width=1)
 

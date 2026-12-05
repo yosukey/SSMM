@@ -1,5 +1,6 @@
 # ui_dialogs.py
 import base64
+import html
 import subprocess
 import threading
 import imagehash
@@ -27,6 +28,12 @@ COL_SOURCE_THUMB = 2
 COL_SOURCE_INFO = 3
 
 class InstallProgressDialog(QDialog):
+    """Shows the installer's output. While it runs, closing the dialog (Cancel,
+    Escape or the window's close button) asks for the install to be canceled; the
+    dialog closes once the installer has stopped."""
+
+    cancel_requested = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle(self.tr("Installing FFmpeg..."))
@@ -36,9 +43,12 @@ class InstallProgressDialog(QDialog):
         self.status_label = QLabel(self.tr("Starting installation..."))
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
-        
+        self.cancel_button = QPushButton(self.tr("Cancel"))
+        self.cancel_button.clicked.connect(self._request_cancel)
+
         self.layout.addWidget(self.status_label)
         self.layout.addWidget(self.log_view)
+        self.layout.addWidget(self.cancel_button, 0, Qt.AlignRight)
         
         self.setModal(True)
         self._is_running = True
@@ -47,11 +57,24 @@ class InstallProgressDialog(QDialog):
         self.log_view.appendPlainText(text)
         self.log_view.moveCursor(QTextCursor.End)
 
+    def _request_cancel(self):
+        if self.cancel_button.isEnabled():
+            self.cancel_button.setEnabled(False)
+            self.status_label.setText(self.tr("Canceling the installation..."))
+            self.cancel_requested.emit()
+
     def closeEvent(self, event):
         if self._is_running:
             event.ignore()
+            self._request_cancel()
         else:
             super().closeEvent(event)
+
+    def reject(self):
+        if self._is_running:
+            self._request_cancel()
+        else:
+            super().reject()
 
 class SelectSlideDialog(QDialog):
     def __init__(self, max_slides, parent=None):
@@ -66,7 +89,7 @@ class SelectSlideDialog(QDialog):
         info_label = QLabel(
             self.tr("<b>Preview Limitations:</b><br>"
             "To speed up the preview, the following elements are not applied:"
-            "<ul><li>Picture-in-Picture (PinP) videos from adjacent slides in transition sections.</li>"
+            "<ul><li>Picture-in-Picture (PinP) videos in the transition sections before and after the slide.</li>"
             "<li>Audio normalization (loudnorm).</li>"
             "<li>Embedded chapter markers and YouTube chapter file export.</li></ul>"
             "These will be applied correctly in the final video.")
@@ -106,9 +129,8 @@ class PageMappingDialog(QDialog):
         super().__init__(parent)
         self.finished.connect(self.deleteLater)
         self.setWindowTitle(self.tr("Map Slide Settings to New PDF Structure"))
-        # A fixed 700px height overflows small laptop screens (e.g. 1366x768), clipping
-        # the OK/Cancel row off-screen with no way to reach it. Use a preferred size with
-        # a smaller minimum so the dialog stays resizable and always fits.
+        # A preferred size with a smaller minimum keeps the dialog resizable, so the
+        # OK/Cancel row stays reachable on small screens (e.g. 1366x768).
         self.resize(850, 700)
         self.setMinimumSize(600, 400)
 
@@ -303,9 +325,9 @@ class PageMappingDialog(QDialog):
             material_type, material_name = self._get_material_display_info(old_slide)
             
             # Update info text
-            info_html = f"<b>{material_type}</b>"
+            info_html = f"<b>{html.escape(material_type)}</b>"
             if material_name:
-                info_html += f":<br>{material_name}"
+                info_html += f":<br>{html.escape(material_name)}"
             source_info_label.setText(info_html)
 
             # Update source thumbnail
@@ -392,7 +414,7 @@ class EditEffectsDialog(QDialog):
 
         shape_group = config.EFFECT_GROUPS["Shape"]
         color_group = config.EFFECT_GROUPS["Color"]
-        chroma_conflicts = color_group + ["Blur", "Pixelate"]
+        chroma_conflicts = config.CHROMA_KEY_CONFLICTS
 
         if sender_key in shape_group:
             for key in shape_group:
@@ -510,7 +532,7 @@ class EditSlidesDialog(QDialog):
         pinp_group = QGroupBox(self.tr("Picture-in-Picture Settings"))
         pinp_form_layout = QFormLayout()
         pinp_form_layout.setRowWrapPolicy(QFormLayout.WrapAllRows)
-        self._add_setting_row(pinp_form_layout, "video_position", self.tr("Video Position:"), QComboBox(), list(config.VIDEO_POSITION_MAP.keys()), "Center")
+        self._add_setting_row(pinp_form_layout, "video_position", self.tr("Video Position:"), QComboBox(), list(config.VIDEO_POSITIONS), "Center")
         self._add_setting_row(pinp_form_layout, "video_scale", self.tr("Video Scale (%):"), QSpinBox(), config.PINP_SCALE_RANGE, config.DEFAULT_VIDEO_SCALE)
         
         self.effects_button = QPushButton(self.tr("Edit..."))
@@ -538,21 +560,27 @@ class EditSlidesDialog(QDialog):
         main_layout.addWidget(button_box)
 
     def _on_effects_checkbox_toggled(self, checked):
-        if checked:
-            self._open_effects_dialog()
+        if checked and not self._open_effects_dialog():
+            # Cancelled: leave the effects unchanged rather than applying an empty list.
+            effects_checkbox, _ = self.widgets["video_effects"]
+            effects_checkbox.setChecked(False)
         self._update_effects_button_label()
 
     def _update_effects_button_label(self):
-        if self.selected_effects:
+        # Effects are applied only while the box is ticked.
+        effects_checkbox, _ = self.widgets["video_effects"]
+        if self.selected_effects and effects_checkbox.isChecked():
             self.effects_button.setText(self.tr("Edit... ({0} selected)").format(len(self.selected_effects)))
         else:
             self.effects_button.setText(self.tr("Edit... (None)"))
 
-    def _open_effects_dialog(self):
+    def _open_effects_dialog(self) -> bool:
         dialog = EditEffectsDialog(self.selected_effects, self)
         if dialog.exec() == QDialog.Accepted:
             self.selected_effects = dialog.get_selected_effects()
             self._update_effects_button_label()
+            return True
+        return False
 
     def _add_setting_row(self, layout, key, label_text, widget, items=None, default_value=None, is_button=False):
         if isinstance(widget, QComboBox):
