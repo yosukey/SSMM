@@ -144,3 +144,22 @@ def test_disabling_or_hiding_the_focused_control_never_scrolls(step_column, qapp
                 restore(widget)
                 qapp.processEvents()
                 assert moved == position, type(widget).__name__
+
+
+def test_clicking_cancel_during_rendering_keeps_the_column(step_column, qapp):
+    # Cancel disables itself in its click handler while it has the focus.
+    from PySide6.QtTest import QTest
+    from ssmm.models import AppState
+    window, area, content = step_column
+    window.state_machine.transition_to(AppState.PROCESSING)
+    qapp.processEvents()
+    bar, cancel = area.verticalScrollBar(), window.cancel_button
+    # Cancel half hidden below the viewport's bottom edge; the click hits its visible half.
+    position = max(0, cancel.mapTo(content, QPoint(0, cancel.height() // 2)).y() - area.viewport().height())
+    assert position < bar.maximum()
+    bar.setValue(position)
+    qapp.processEvents()
+    QTest.mouseClick(cancel, Qt.LeftButton, Qt.NoModifier, QPoint(cancel.width() // 2, cancel.height() // 4))
+    qapp.processEvents()
+    assert not cancel.isEnabled()
+    assert bar.value() == position
